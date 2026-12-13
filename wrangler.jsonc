@@ -1,0 +1,49 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The Worker's name in your Cloudflare account. Change it before the
+  // first deploy if you run more than one site.
+  "name": "creajump",
+  "main": "dist/worker/creajump.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  // The pages, scripts and legal texts are files served before the
+  // Worker is asked: free, and no request counts against the plan. Only
+  // the paths below run the Worker.
+  "assets": {
+    "directory": "dist/public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/admin/api/*", "/media/*", "/p/*", "/.well-known/creajump.json"]
+  },
+  "durable_objects": {
+    "bindings": [
+      // the site: one Object, its events and read model in SQLite
+      { "name": "SITE", "class_name": "Site" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Site"] }
+  ],
+  "r2_buckets": [
+    // the videos, posters and the avatar, under media/
+    { "binding": "MEDIA", "bucket_name": "creajump-media" }
+  ],
+  // Workers AI checks comments (creajump.worker.guard)
+  "ai": { "binding": "AI" },
+  // the confirmation mail of a subscription (creajump.worker.mail)
+  "send_email": [{ "name": "EMAIL" }],
+  "vars": {
+    // the sender of the confirmation mail, an address of your domain
+    // once `wrangler email sending enable <domain>` ran; empty: no subscribing
+    "MAIL_FROM": "",
+    // https://media.<your domain> once the bucket has that custom domain;
+    // empty: files come through the Worker
+    "MEDIA_ORIGIN": "",
+    // Turnstile's site key, public; the secret is TURNSTILE_SECRET
+    "TURNSTILE_SITE_KEY": ""
+  }
+  // Secrets, set with `wrangler secret put`:
+  //   ADMIN_TOKEN       the creator's key to /admin and the admin API
+  //   TURNSTILE_SECRET  Turnstile's secret key
+}

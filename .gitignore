@@ -1,0 +1,14 @@
+node_modules/
+dist/
+target/
+.cljf/
+.wrangler/
+.clj-kondo/.cache/
+.cpcache/
+.dev.vars
+test-results/
+playwright-report/
+*.log
+.lab
+.playwright-mcp
+.prod.vars

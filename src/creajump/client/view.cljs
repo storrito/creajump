@@ -1,0 +1,231 @@
+(ns creajump.client.view
+  "The feed page as hiccup: one full-screen slot per piece, the controls
+   on the right, the sheets for comments and subscribing. Pure: state
+   in, hiccup out; actions are data (`creajump.client/act!`)."
+  (:require [clojure.string :as str]
+            [creajump.client.words :as words]))
+
+(def storrito-link
+  "The small credit under the controls. A creator may take it out."
+  "https://storrito.com/?ref=creajump")
+
+(def ^:private icons
+  {:heart [:path {:d "M12 21s-7.5-4.6-9.6-9.2C.9 8.5 3 5 6.4 5c2.1 0 3.5 1.2 4.3 2.4h2.6C14.1 6.2 15.5 5 17.6 5 21 5 23.1 8.5 21.6 11.8 19.5 16.4 12 21 12 21z"}]
+   :comment [:path {:d "M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4.5 3.5V17H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"}]
+   :share [:path {:d "M14 4l7 7-7 7v-4c-5 0-8.5 1.5-11 5 1-5 4-10 11-11V4z"}]
+   :plus [:path {:d "M12 5v14M5 12h14" :stroke "currentColor" :stroke-width "2.5" :fill "none" :stroke-linecap "round"}]
+   :sound [:path {:d "M4 9h4l5-4v14l-5-4H4zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" :stroke "currentColor" :stroke-width "2" :fill "none"}]})
+
+(defn- icon
+  [k]
+  [:svg.icon {:viewBox "0 0 24 24" :aria-hidden "true"} (get icons k)])
+
+(defn- count-text
+  [n]
+  (cond
+    (>= n 1000000) (str (/ (js/Math.round (/ n 100000)) 10) "M")
+    (>= n 1000) (str (/ (js/Math.round (/ n 100)) 10) "K")
+    :else (str n)))
+
+(defn- avatar
+  [site]
+  (if-let [src (:avatar site)]
+    [:img.avatar {:src src :alt ""}]
+    [:span.avatar.letter (str/upper-case (subs (or (not-empty (:name site)) (:domain site) "?") 0 1))]))
+
+(defn- controls
+  "The column on the right: who, like, comments, share, and the credit
+   at its foot."
+  [{:keys [language liked]} {:keys [kind piece site domain]}]
+  (let [t #(words/t language %)
+        own? (= :own kind)
+        liked? (contains? liked (:id piece))]
+    [:div.controls
+     (if own?
+       [:button.who {:on {:click [:open :subscribe]} :aria-label (t :subscribe)}
+        (avatar site) [:span.follow (icon :plus)]]
+       [:button.who {:on {:click [:partner domain "/"]} :aria-label (str (t :visit) " " domain)}
+        (avatar site)])
+     [:button.control {:class (when liked? "liked") :on {:click [:like kind (:id piece) domain]} :aria-label (t :like)}
+      (icon :heart) [:span (count-text (+ (:likes piece 0) (if (and liked? (not own?)) 1 0)))]]
+     (if own?
+       [:button.control {:on {:click [:open-comments (:id piece)]} :aria-label (t :comments)}
+        (icon :comment) [:span (count-text (:comments piece 0))]]
+       [:button.control {:on {:click [:partner domain (str "/p/" (:id piece))]} :aria-label (t :comment-elsewhere)}
+        (icon :comment) [:span (count-text (:comments piece 0))]])
+     (when own?
+       [:button.control {:on {:click [:share (:id piece)]} :aria-label (t :share)}
+        (icon :share) [:span (t :share)]])
+     [:a.credit {:href storrito-link :target "_blank" :rel "noopener"} "storrito"]]))
+
+(defn- video
+  [i piece near?]
+  (if near?
+    [:video.media {:replicant/key (:id piece)
+                   :data-slot (str i)
+                   :src (get-in piece [:video :url])
+                   :poster (:poster piece)
+                   :playsinline true
+                   :loop true
+                   :muted true
+                   :preload "auto"
+                   :on {:click [:toggle-play]}}]
+    [:div.media.poster {:style {:background-image (when (:poster piece) (str "url(\"" (:poster piece) "\")"))}}]))
+
+(defn- caption
+  [{:keys [language]} {:keys [kind site domain piece]}]
+  [:div.caption
+   (if (= :own kind)
+     [:strong (if (seq (:handle site)) (str "@" (:handle site)) (or (not-empty (:name site)) (:domain site)))]
+     [:button.partner-name {:on {:click [:partner domain "/"]}}
+      [:span.badge (words/t language :from-partner)]
+      [:strong (or (not-empty (:name site)) domain)] [:span.domain (str " · " domain " →")]])
+   (when (seq (:caption piece)) [:p (:caption piece)])])
+
+(defn- slot-view
+  [state i {:keys [piece] :as shown}]
+  (let [near? (<= (js/Math.abs (- i (:current state))) 1)]
+    [:section.slot {:replicant/key (str "slot-" i)}
+     (video i piece near?)
+     (when (and (= i (:current state)) (not (:sound? state)))
+       [:button.sound {:on {:click [:sound]}} (icon :sound) (words/t (:language state) :tap-for-sound)])
+     (when (and (= i (:current state)) (:paused? state))
+       [:div.paused "❚❚"])
+     (caption state shown)
+     (controls state shown)
+     (when (= :partner (:kind shown))
+       [:div.hint (words/t (:language state) :swipe-left)])]))
+
+(defn shown-slot
+  "What a slot shows: one of the creator's pieces or a partner's, with
+   whose it is. nil for a partner slot without a piece."
+  [{:keys [pieces site partner-slots]} [kind n]]
+  (case kind
+    :own {:kind :own :piece (nth pieces n) :site site}
+    :partner (let [{:keys [state domain piece] partner-site :site} (get partner-slots n)]
+               (when (= :ready state)
+                 {:kind :partner :piece piece :site partner-site :domain domain}))))
+
+(defn- end-card
+  [{:keys [language site]}]
+  [:section.slot.end {:replicant/key "end"}
+   [:div.end-text
+    (avatar site)
+    [:p (words/t language :end)]
+    [:button.primary {:on {:click [:open :subscribe]}} (words/t language :subscribe)]]])
+
+(defn- back-bar
+  [{:keys [from language]}]
+  (when from
+    [:button.back {:on {:click [:back]}} (str "← " (words/t language :back-to) " " from)]))
+
+(defn- comment-item
+  [language {:keys [id name body]}]
+  [:li.comment {:replicant/key id}
+   [:strong name]
+   [:p body]
+   [:button.link {:on {:click [:report id]}} (words/t language :report)]])
+
+(defn- notice-text
+  [language notice]
+  (cond
+    (keyword? notice) (words/t language notice)
+    (string? notice) notice))
+
+(defn- turnstile
+  [site-key]
+  (when site-key
+    [:div.cf-turnstile {:replicant/key "turnstile"
+                        :data-sitekey site-key
+                        :replicant/on-mount
+                        (fn [{:replicant/keys [node]}]
+                          (let [render #(when (.-turnstile js/window)
+                                          (.render (.-turnstile js/window) node #js {:sitekey site-key}))]
+                            (if (.-turnstile js/window)
+                              (render)
+                              (let [script (js/document.createElement "script")]
+                                (set! (.-src script) "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit")
+                                (set! (.-async script) true)
+                                (set! (.-onload script) render)
+                                (.appendChild js/document.head script)))))}]))
+
+(defn- comments-sheet
+  [{:keys [language comments name draft posting? notice site]}]
+  (let [t #(words/t language %)]
+    [:div.sheet-body
+     [:h2 (t :comments)]
+     (cond
+       (:loading? comments) [:p.muted "…"]
+       (empty? (:list comments)) [:p.muted (t :no-comments)]
+       :else [:ul.comments (map #(comment-item language %) (:list comments))])
+     (if (:comments-open site)
+       [:form.comment-form {:on {:submit [:post-comment]}}
+        [:input {:name "name" :placeholder (t :name) :maxlength 40 :required true :value name
+                 :autocomplete "nickname" :on {:input [:input :name :event/value]}}]
+        [:textarea {:name "body" :placeholder (t :comment) :maxlength 500 :required true :rows 2 :value (or draft "")
+                    :on {:input [:input :draft :event/value]}}]
+        (turnstile (:turnstile site))
+        [:button.primary {:type "submit" :disabled posting?} (t :post)]
+        (when notice [:p.notice (notice-text language notice)])]
+       [:p.muted (t :closed)])]))
+
+(defn- subscribe-sheet
+  [{:keys [language email posting? notice site]}]
+  (let [t #(words/t language %)]
+    [:div.sheet-body
+     [:div.about (avatar site)
+      [:div [:strong (or (not-empty (:name site)) (:domain site))]
+       (when (seq (:bio site)) [:p (:bio site)])]]
+     [:h2 (t :subscribe-title)]
+     (if (= :check-inbox notice)
+       [:p.notice (t :check-inbox)]
+       [:form {:on {:submit [:subscribe]}}
+        [:input {:type "email" :name "email" :placeholder (t :email) :required true :value (or email "")
+                 :autocomplete "email" :on {:input [:input :email :event/value]}}]
+        (turnstile (:turnstile site))
+        [:button.primary {:type "submit" :disabled posting?} (t :send)]
+        [:p.muted (t :subscribe-note)]
+        (when notice [:p.notice (notice-text language notice)])])
+     [:p.legal [:a {:href "/imprint"} (t :imprint)] " · " [:a {:href "/privacy"} (t :privacy)]]]))
+
+(defn- token-sheet
+  [{:keys [language posting? notice done?]} title-k button-k done-k action]
+  (let [t #(words/t language %)]
+    [:div.sheet-body
+     [:h2 (t title-k)]
+     (if done?
+       [:p.notice (t done-k)]
+       [:button.primary {:on {:click [action]} :disabled posting?} (t button-k)])
+     (when notice [:p.notice (notice-text language notice)])]))
+
+(defn- sheet
+  [{:keys [sheet] :as state}]
+  (when sheet
+    [:div.sheet-layer
+     [:button.scrim {:on {:click [:close]} :aria-label (words/t (:language state) :close)}]
+     [:div.sheet {:role "dialog"}
+      [:button.close {:on {:click [:close]} :aria-label (words/t (:language state) :close)} "×"]
+      (case sheet
+        :comments (comments-sheet state)
+        :subscribe (subscribe-sheet state)
+        :confirm (token-sheet state :confirm-title :confirm :confirmed :confirm)
+        :leave (token-sheet state :leave-title :leave :left :leave)
+        nil)]]))
+
+(defn page
+  "The page; `shown` is what each visible slot shows, from
+   `creajump.client/visible`."
+  [{:keys [loaded? failed? pieces shown toast] :as state}]
+  (let [state (assoc state :language (get-in state [:site :language] "en"))]
+    [:main.app
+     (back-bar state)
+     (cond
+       (not loaded?) [:div.loading]
+       failed? [:div.message (words/t (:language state) :failed)]
+       (empty? pieces) [:div.message (words/t (:language state) :empty)]
+       :else [:div.feed
+              (concat
+               (map-indexed (fn [i s] (slot-view state i s)) shown)
+               [(end-card state)])])
+     (sheet state)
+     (when toast [:div.toast (words/t (:language state) toast)])]))

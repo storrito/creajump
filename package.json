@@ -1,0 +1,29 @@
+{
+  "name": "creajump",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "cljf -A:test build @cljs.edn :test && node target/test/creajump/test_runner.js",
+    "build:worker": "vite build --config vite.worker.config.mjs",
+    "build:client": "vite build",
+    "build": "npm run build:client && npm run build:worker",
+    "check": "npm run build && vitest run",
+    "dev": "npm run build && wrangler dev --ip 127.0.0.1 --port 8787",
+    "deploy": "npm run build && wrangler deploy",
+    "lint": "python3 bin/parens.py",
+    "test:browser": "npm run build && playwright test"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.8.0",
+    "@playwright/test": "1.66.0",
+    "clojurific": "0.12.15",
+    "vite": "8.3.6",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.158.0"
+  }
+}

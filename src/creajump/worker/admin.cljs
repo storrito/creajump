@@ -1,0 +1,220 @@
+(ns creajump.worker.admin
+  "The creator's API under /admin/api/, for the admin page and for
+   Claude Code: `Authorization: Bearer <ADMIN_TOKEN>`.
+
+     GET    overview                        settings, pieces with counts, partners, subscriber counts
+     POST   settings                        {settings: {name, handle, bio, avatar, domain, language, jump-after, comments-open}}
+     PUT    files?type=<mime>               a file of at most 20 MiB in one request (poster, avatar); its key
+     POST   uploads                         {type} starts a large upload: key, upload-id, part-size
+     PUT    uploads/part?key=&upload=&n=    part n (from 1) of it; its etag
+     POST   uploads/complete                {key, upload-id, parts: [{part, etag}]}
+     POST   pieces                          {video: {key, type, width, height, duration, bytes}, poster: {key}, caption, original-at, source, id}
+     POST   pieces/<id>                     {caption}
+     DELETE pieces/<id>                     takes the piece and its files down
+     GET    comments                        the newest comments of every status
+     POST   comments/<id>/hide|show|erase
+     POST   partners                        {domain} offers to partner, or accepts an offer
+     POST   partners/<domain>/decline|remove
+     GET    subscribers                     the confirmed addresses as CSV, with leave links"
+  (:require [clojure.string :as str]
+            [creajump.text :as text]
+            [creajump.worker.http :as http]
+            [creajump.worker.media :as media]
+            [creajump.worker.partners :as partners]
+            [creajump.worker.stub :as stub]))
+
+(defn- decided
+  "The Response for a command's decision."
+  [answer]
+  (if (:error answer)
+    (http/fail 422 (:error answer))
+    (http/json 200 {:events (count (:events answer))})))
+
+(defn- run
+  [env command]
+  (.then (stub/execute env command) decided))
+
+(defn- overview
+  [env url]
+  (.then (stub/ask env "overview" {})
+         (fn [{:keys [settings] :as answer}]
+           (http/json 200 (-> answer
+                              (assoc :domain (partners/own-domain settings url)
+                                     :media-origin (http/secret env "MEDIA_ORIGIN")
+                                     :mail (some? (http/secret env "MAIL_FROM"))
+                                     :turnstile (some? (http/secret env "TURNSTILE_SECRET")))
+                              (update :pieces (fn [pieces]
+                                                (mapv (fn [p] (assoc p
+                                                                     :video-url (media/url env (get-in p [:video :key]))
+                                                                     :poster-url (media/url env (:poster p))))
+                                                      pieces))))))))
+
+(defn- settings
+  [request env]
+  (http/with-json request 8192
+    (fn [{:keys [settings]}]
+      (let [settings (when (map? settings)
+                       (cond-> settings
+                         (contains? settings :domain) (update :domain text/domain-of)))]
+        (run env {:command/type :site/configure :settings settings})))))
+
+(defn- put-file
+  [^js request ^js env ^js url]
+  (let [type (.get (.-searchParams url) "type")
+        declared (js/Number (or (.get (.-headers request) "content-length") "0"))]
+    (cond
+      (nil? (media/new-key type)) (http/fail 415 (str "type is one of " (str/join ", " (sort (keys media/extensions))) "."))
+      (< media/part-size declared) (http/fail 413 "A file this large goes up in parts: POST uploads.")
+      :else (.then (media/put-small (.-MEDIA env) type request)
+                   (fn [stored] (http/json 201 stored))))))
+
+(defn- start-upload
+  [request ^js env]
+  (http/with-json request 1024
+    (fn [{:keys [type]}]
+      (.then (media/start (.-MEDIA env) type)
+             (fn [started]
+               (if started
+                 (http/json 201 started)
+                 (http/fail 415 (str "type is one of " (str/join ", " (sort (keys media/extensions))) "."))))))))
+
+(defn- put-part
+  [^js request ^js env ^js url]
+  (let [params (.-searchParams url)
+        key (.get params "key")
+        upload-id (.get params "upload")
+        n (js/parseInt (.get params "n") 10)]
+    (if (and (text/media-key? key) (string? upload-id) (<= 1 n 10000))
+      (.then (media/put-part (.-MEDIA env) key upload-id n request)
+             (fn [part] (http/json 200 part)))
+      (js/Promise.resolve (http/fail 422 "A part needs key, upload and n (from 1).")))))
+
+(defn- complete-upload
+  [request ^js env]
+  (http/with-json request 262144
+    (fn [{:keys [key upload-id parts]}]
+      (if (and (text/media-key? key) (string? upload-id) (seq parts))
+        (.then (media/complete (.-MEDIA env) key upload-id parts)
+               (fn [done] (http/json 200 done)))
+        (http/fail 422 "Completing needs key, upload-id and the parts with their etags.")))))
+
+(defn- publish
+  [request env]
+  (http/with-json request 16384
+    (fn [{:keys [id] :as body}]
+      (.then (stub/execute env (cond-> (merge {:command/type :piece/publish}
+                                              (select-keys body [:video :poster :caption :original-at :source]))
+                                 (text/id? id) (assoc :piece/id id)))
+             (fn [answer]
+               (if (:error answer)
+                 (http/fail 422 (:error answer))
+                 (http/json 201 {:id (or (some :piece/id (:events answer)) id)
+                                 :published (boolean (seq (:events answer)))})))))))
+
+(defn- change-piece
+  [request env piece-id]
+  (http/with-json request 16384
+    (fn [{:keys [caption]}]
+      (run env {:command/type :piece/change :piece/id piece-id :caption caption}))))
+
+(defn- remove-piece
+  "The piece goes from the feed and its files from the bucket: a creator
+   who takes a video down means it."
+  [^js env ^js ctx piece-id]
+  (.then (stub/ask env "piece" {:piece-id piece-id})
+         (fn [{:keys [piece]}]
+           (.then (stub/execute env {:command/type :piece/remove :piece/id piece-id})
+                  (fn [answer]
+                    (when (and piece (not (:error answer)))
+                      (.waitUntil ctx (js/Promise.all
+                                       (clj->js (keep #(media/delete (.-MEDIA env) %)
+                                                      [(get-in piece [:video :key]) (:poster piece)])))))
+                    (decided answer))))))
+
+(defn- comment-action
+  [env comment-id action]
+  (case action
+    "hide" (run env {:command/type :comment/hide :comment/id comment-id :reason "creator"})
+    "show" (run env {:command/type :comment/show :comment/id comment-id})
+    "erase" (.then (stub/ask env "eraseComment" {:comment-id comment-id}) decided)
+    (js/Promise.resolve (http/fail 404 "hide, show or erase."))))
+
+(defn- offer-partner
+  "Offers to partner with a site, or accepts its offer, and tells it."
+  [request env ^js ctx url]
+  (http/with-json request 1024
+    (fn [{:keys [domain]}]
+      (let [domain (text/domain-of domain)]
+        (if (nil? domain)
+          (http/fail 422 "domain is the partner's domain, like example.com.")
+          (.then (js/Promise.all #js [(stub/execute env {:command/type :partner/offer :domain domain})
+                                      (stub/ask env "partners" {})])
+                 (fn [[answer {:keys [settings]}]]
+                   (when-not (:error answer)
+                     (.waitUntil ctx (partners/notify! env domain (partners/own-domain settings url))))
+                   (decided answer))))))))
+
+(defn- partner-action
+  [env ^js ctx url domain action]
+  (let [domain (text/domain-of domain)]
+    (if (nil? domain)
+      (js/Promise.resolve (http/fail 422 "That is no domain."))
+      (case action
+        "decline" (run env {:command/type :partner/decline :domain domain})
+        "remove" (.then (js/Promise.all #js [(stub/execute env {:command/type :partner/remove :domain domain})
+                                             (stub/ask env "partners" {})])
+                        (fn [[answer {:keys [settings]}]]
+                          (.waitUntil ctx (partners/notify! env domain (partners/own-domain settings url)))
+                          (decided answer)))
+        (js/Promise.resolve (http/fail 404 "decline or remove."))))))
+
+(defn- csv-cell
+  [s]
+  (str "\"" (str/replace (str s) "\"" "\"\"") "\""))
+
+(defn- subscribers
+  [env ^js url]
+  (.then (stub/ask env "subscribers" {})
+         (fn [rows]
+           (http/respond 200
+                         (str/join "\n" (cons "email,subscribed_at,leave_link"
+                                              (map (fn [{:keys [email at token]}]
+                                                     (str/join "," (map csv-cell [email at (str (.-origin url) "/?leave=" token)])))
+                                                   rows)))
+                         {"content-type" "text/csv; charset=utf-8"
+                          "content-disposition" "attachment; filename=\"subscribers.csv\""
+                          "cache-control" "no-store"}))))
+
+(defn- dispatch
+  [^js request ^js env ^js ctx ^js url segments]
+  (let [method (.-method request)]
+    (case [method (first segments)]
+      ["GET" "overview"] (overview env url)
+      ["POST" "settings"] (settings request env)
+      ["PUT" "files"] (put-file request env url)
+      ["POST" "uploads"] (cond
+                           (= 1 (count segments)) (start-upload request env)
+                           (= "complete" (second segments)) (complete-upload request env)
+                           :else (http/fail 404 "There is no such address."))
+      ["PUT" "uploads"] (put-part request env url)
+      ["POST" "pieces"] (if (= 1 (count segments)) (publish request env) (change-piece request env (second segments)))
+      ["DELETE" "pieces"] (remove-piece env ctx (second segments))
+      ["GET" "comments"] (.then (stub/ask env "adminComments" {}) (fn [rows] (http/json 200 {:comments rows})))
+      ["POST" "comments"] (comment-action env (second segments) (get segments 2))
+      ["POST" "partners"] (if (= 1 (count segments))
+                            (offer-partner request env ctx url)
+                            (partner-action env ctx url (second segments) (get segments 2)))
+      ["GET" "subscribers"] (subscribers env url)
+      (http/fail 404 "There is no such address."))))
+
+(defn route
+  "The admin API, after the token is checked. Without ADMIN_TOKEN set
+   there is no admin."
+  [^js request ^js env ^js ctx ^js url segments]
+  (if-some [token (http/secret env "ADMIN_TOKEN")]
+    (.then (http/same? token (http/bearer request))
+           (fn [ok?]
+             (if ok?
+               (dispatch request env ctx url segments)
+               (http/fail 401 "This needs the admin token: \"Authorization: Bearer <ADMIN_TOKEN>\"."))))
+    (js/Promise.resolve (http/fail 503 "The admin is not set up: the Worker needs the secret ADMIN_TOKEN."))))

@@ -1,0 +1,8 @@
+{:paths ["src"]
+ :deps {com.whimsical/clojurific {:mvn/version "0.12.15"}
+        com.cognitect/transit-cljs {:mvn/version "0.8.280"}
+        no.cjohansen/replicant {:mvn/version "2026.07.1"}
+        io.github.maxweber/worker-event-sourcing
+        {:git/url "https://github.com/maxweber/worker-event-sourcing.git"
+         :git/sha "1f471b03bb233f58e89f1a9b6a5137cd9833e4fa"}}
+ :aliases {:test {:extra-paths ["test"]}}}
