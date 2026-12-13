@@ -14,7 +14,8 @@ export default defineConfig({
           ADMIN_TOKEN: 'test-admin-token',
           MODERATION: 'off',
           TURNSTILE_SECRET: '',
-          MAIL_FROM: 'hello@site.test',
+          // a key made for the tests only
+          VAPID_PRIVATE_KEY: '{"kty":"EC","crv":"P-256","x":"ZE_GT7PFYTDqkyr5A7id2D6rLKMhi6LRVzItGBdLwNg","y":"sI_VZ7iORVjydAgBvR1v6pfGaauhDtuTsWrnjWmG9P4","d":"gIOb6C-jI222-NhzNIVwc2Roe9hvnaXy9C-DS4EtYAM"}',
         },
       },
     }),

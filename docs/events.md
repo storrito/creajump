@@ -10,10 +10,13 @@ happened) and `:event/command-id`.
 
 What the events do not hold, on purpose:
 
-- **Visitors' personal data.** A comment's name and text, a subscriber's email address
-  and their link token live in the `personal` table next to the log. An event names a
-  comment or subscriber by its id only. Erasing a person's data deletes their row there;
-  the log keeps only that an anonymous comment or subscription existed.
+- **Visitors' personal data.** A comment's name and text live in the `personal` table
+  next to the log. An event names a comment by its id only. Erasing a person's data
+  deletes their row there; the log keeps only that an anonymous comment existed.
+- **Followers.** A browser that follows the site is a row of the `followers` table: the
+  address at its push service and its keys. Followers come and go with a browser's
+  settings, each points at one device, and nothing the site decides depends on them. The
+  notifications still to send are rows of the `outbox` table. Neither is an event.
 - **Counts.** Likes, views and the visitors each partner sent change with every visit and
   decide nothing: plain counters in the `counters` table.
 
@@ -69,21 +72,6 @@ A visitor reported it. `:comment/id`.
 ### `:comment/erased`
 Its name and text were deleted for good (the creator's decision, or the commenter's
 request). `:comment/id`.
-
-## Subscribers (email)
-
-### `:subscriber/requested`
-Someone asked to get new videos by email; a confirmation mail went out.
-`:subscriber/id`.
-
-### `:subscriber/confirmed`
-They clicked the link in the confirmation mail (double opt-in). `:subscriber/id`.
-
-### `:subscriber/left`
-They unsubscribed; their address is deleted. `:subscriber/id`.
-
-### `:subscriber/expired`
-Not confirmed within 7 days; the address is deleted. `:subscriber/id`.
 
 ## Partners (connected creators)
 

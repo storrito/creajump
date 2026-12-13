@@ -1,6 +1,6 @@
 (ns creajump.client.view
   "The feed page as hiccup: one full-screen slot per piece, the controls
-   on the right, the sheets for comments and subscribing. Pure: state
+   on the right, the sheets for comments and following. Pure: state
    in, hiccup out; actions are data (`creajump.client/act!`)."
   (:require [clojure.string :as str]
             [creajump.client.words :as words]))
@@ -36,14 +36,14 @@
 (defn- controls
   "The column on the right: who, like, comments, share, and the credit
    at its foot."
-  [{:keys [language liked]} {:keys [kind piece site domain]}]
+  [{:keys [language liked follow]} {:keys [kind piece site domain]}]
   (let [t #(words/t language %)
         own? (= :own kind)
         liked? (contains? liked (:id piece))]
     [:div.controls
      (if own?
-       [:button.who {:on {:click [:open :subscribe]} :aria-label (t (if (:subscribe site) :subscribe :about))}
-        (avatar site) (when (:subscribe site) [:span.follow (icon :plus)])]
+       [:button.who {:on {:click [:open :follow]} :aria-label (t :follow)}
+        (avatar site) (when-not (= :on follow) [:span.follow (icon :plus)])]
        [:button.who {:on {:click [:partner domain "/"]} :aria-label (str (t :visit) " " domain)}
         (avatar site)])
      [:button.control {:class (when liked? "liked") :on {:click [:like kind (:id piece) domain]} :aria-label (t :like)}
@@ -119,8 +119,7 @@
    [:div.end-text
     (avatar site)
     [:p (words/t language :end)]
-    (when (:subscribe site)
-      [:button.primary {:on {:click [:open :subscribe]}} (words/t language :subscribe)])
+    [:button.primary {:on {:click [:open :follow]}} (words/t language :follow)]
     (legal-links language)]])
 
 (defn- back-bar
@@ -179,36 +178,43 @@
        [:p.muted (t :closed)])
      (legal-links language)]))
 
-(defn- subscribe-sheet
-  [{:keys [language email posting? notice site]}]
+(defn- follow-part
+  "Notifications of new videos, as far as this browser can."
+  [{:keys [language follow]}]
   (let [t #(words/t language %)]
-    [:div.sheet-body
-     [:div.about (avatar site)
-      [:div [:strong (or (not-empty (:name site)) (:domain site))]
-       (when (seq (:bio site)) [:p (:bio site)])]]
-     (when (:subscribe site) [:h2 (t :subscribe-title)])
-     (cond
-       (not (:subscribe site)) nil
-       (= :check-inbox notice) [:p.notice (t :check-inbox)]
-       :else
-       [:form {:on {:submit [:subscribe]}}
-        [:input {:type "email" :name "email" :placeholder (t :email) :required true :value (or email "")
-                 :autocomplete "email" :on {:input [:input :email :event/value]}}]
-        (turnstile (:turnstile site))
-        [:button.primary {:type "submit" :disabled posting?} (t :send)]
-        [:p.muted (t :subscribe-note)]
-        (when notice [:p.notice (notice-text language notice)])])
-     (legal-links language)]))
+    (when (not= :unset follow)
+      [:div.follow-part
+       [:h2 (t :follow-title)]
+       (case follow
+         (:off :busy) (list [:button.primary {:replicant/key "follow" :on {:click [:follow]} :disabled (= :busy follow)} (t :follow)]
+                            [:p.muted {:replicant/key "note"} (t :follow-note)])
+         :on (list [:p.notice {:replicant/key "following"} (t :following)]
+                   [:button.link {:replicant/key "unfollow" :on {:click [:unfollow]}} (t :unfollow)])
+         :blocked [:p.muted (t :blocked)]
+         :home-screen [:p (t :home-screen)]
+         [:p.muted (t :no-push)])])))
 
-(defn- token-sheet
-  [{:keys [language posting? notice done?]} title-k button-k done-k action]
+(defn- keep-part
+  "Coming back without notifications: the home screen or a bookmark."
+  [{:keys [language follow installable? bookmark]}]
   (let [t #(words/t language %)]
-    [:div.sheet-body
-     [:h2 (t title-k)]
-     (if done?
-       [:p.notice (t done-k)]
-       [:button.primary {:on {:click [action]} :disabled posting?} (t button-k)])
-     (when notice [:p.notice (notice-text language notice)])]))
+    (when (and (or installable? bookmark) (not= :home-screen follow))
+      [:div.keep-part
+       [:h2 (t :keep-title)]
+       (if installable?
+         [:button.secondary {:on {:click [:install]}} (t :add-to-home)]
+         [:p.muted (t bookmark)])])))
+
+(defn- follow-sheet
+  [{:keys [language notice site] :as state}]
+  [:div.sheet-body
+   [:div.about (avatar site)
+    [:div [:strong (or (not-empty (:name site)) (:domain site))]
+     (when (seq (:bio site)) [:p (:bio site)])]]
+   (follow-part state)
+   (when notice [:p.notice (notice-text language notice)])
+   (keep-part state)
+   (legal-links language)])
 
 (defn- sheet
   [{:keys [sheet] :as state}]
@@ -219,9 +225,7 @@
       [:button.close {:on {:click [:close]} :aria-label (words/t (:language state) :close)} "×"]
       (case sheet
         :comments (comments-sheet state)
-        :subscribe (subscribe-sheet state)
-        :confirm (token-sheet state :confirm-title :confirm :confirmed :confirm)
-        :leave (token-sheet state :leave-title :leave :left :leave)
+        :follow (follow-sheet state)
         nil)]]))
 
 (defn page

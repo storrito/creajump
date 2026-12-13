@@ -150,27 +150,6 @@ describe('visits', () => {
   });
 });
 
-describe('subscribing', () => {
-  it('answers the same for a new and a known address', async () => {
-    const first = await post('/api/subscribe', { email: 'fan@example.com' });
-    expect(first.status).toBe(202);
-    const again = await post('/api/subscribe', { email: 'FAN@example.com' });
-    expect(again.status).toBe(202);
-    expect(again.body).toEqual(first.body);
-    const overview = await admin.get('overview');
-    expect(overview.body.subscribers.requested).toBeGreaterThanOrEqual(1);
-  });
-
-  it('refuses what is no address', async () => {
-    expect((await post('/api/subscribe', { email: 'nope' })).status).toBe(422);
-  });
-
-  it('a stale token is refused, leaving with one is quiet', async () => {
-    expect((await post('/api/subscribe/confirm', { token: 'x'.repeat(72) })).status).toBe(410);
-    expect((await post('/api/subscribe/leave', { token: 'x'.repeat(72) })).status).toBe(200);
-  });
-});
-
 describe('the card for partners', () => {
   it('names the site and its offers', async () => {
     await admin.post('settings', { settings: { name: 'Ana', domain: 'ana.example' } });

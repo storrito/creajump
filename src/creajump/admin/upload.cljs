@@ -110,7 +110,30 @@
                                 :caption caption})))
                  (.then :id))))))
 
-(defn put-image!
-  "A promise of the key of an image, the avatar."
+(def avatar-size
+  "The avatar's side in pixels: what a home screen icon wants."
+  512)
+
+(defn- square-png
+  "A promise of the picture cut to its middle square, `avatar-size`
+   pixels, as a PNG blob."
+  [^js file]
+  (.then (js/createImageBitmap file)
+         (fn [^js bitmap]
+           (let [side (min (.-width bitmap) (.-height bitmap))
+                 ^js canvas (js/document.createElement "canvas")]
+             (set! (.-width canvas) avatar-size)
+             (set! (.-height canvas) avatar-size)
+             (.drawImage (.getContext canvas "2d") bitmap
+                         (/ (- (.-width bitmap) side) 2) (/ (- (.-height bitmap) side) 2) side side
+                         0 0 avatar-size avatar-size)
+             (js/Promise. (fn [resolve reject]
+                            (.toBlob canvas #(if % (resolve %) (reject (js/Error. "The picture could not be read."))) "image/png")))))))
+
+(defn put-avatar!
+  "A promise of the key of the avatar: the picture as a square PNG, so
+   it serves as the home screen icon and in notifications too."
   [token ^js file]
-  (.then (put-bytes token (str "files?type=" (js/encodeURIComponent (.-type file))) file) :key))
+  (-> (square-png file)
+      (.then (fn [png] (put-bytes token "files?type=image/png" png)))
+      (.then :key)))

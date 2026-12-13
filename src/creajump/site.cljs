@@ -4,17 +4,19 @@
 
    One Durable Object holds one site (`creajump.worker.site`). What the
    events hold is the site's history: its settings, its pieces, the
-   comments' fate, the subscribers' state and the partners. What they do
-   not hold, on purpose:
+   comments' fate and the partners. What they do not hold, on purpose:
 
-   - Personal data of visitors: a comment's name and text, a
-     subscriber's email address. Those live in the Object's `personal`
-     table, outside the log, so that a person's data can be erased for
-     real (GDPR art. 17). An event names the comment or subscriber by
-     id only.
+   - Personal data of visitors: a comment's name and text. Those live
+     in the Object's `personal` table, outside the log, so that a
+     person's data can be erased for real (GDPR art. 17). An event
+     names the comment by id only.
+   - Followers: the browsers that get a notification of a new piece.
+     They come and go with a browser's settings, each points at one
+     device and they decide nothing, so they are rows of the
+     `followers` table (`creajump.worker.site`), not events.
    - Counts: likes, views and the visitors a partner sent. They change
      with every visit and decide nothing, so they are plain counters in
-     the `counters` table (`creajump.worker.site`), not events.
+     the `counters` table, not events.
 
    docs/events.md describes every event type; a new one is a one-way
    door and gets an entry there."
@@ -26,7 +28,7 @@
 (def version
   "A new UUID whenever `tables` or `project` change: a site built under
    another version derives its read model again at its first use."
-  "3c1d9a5e-8b07-4e43-9f5c-7d2e61a0b4c8")
+  "8f2b6c41-0d7e-4a93-b5e8-2c19f4a7d360")
 
 (def tables
   {"settings" "create table if not exists settings (key text primary key, value text not null)"
@@ -36,7 +38,6 @@
    "comments" (str "create table if not exists comments ("
                    "id text primary key, piece_id text not null, status text not null, reason text, "
                    "reports integer not null default 0, at text not null)")
-   "subscribers" "create table if not exists subscribers (id text primary key, status text not null, at text not null)"
    "partners" (str "create table if not exists partners ("
                    "domain text primary key, state text not null, name text, at text not null)")})
 
@@ -49,10 +50,6 @@
 (defn- comment-row
   [db id]
   (first (select db "select id, status, reports from comments where id = ?" id)))
-
-(defn- subscriber
-  [db id]
-  (first (select db "select id, status from subscribers where id = ?" id)))
 
 (defn- partner
   [db domain]
@@ -166,35 +163,6 @@
     {:events [{:event/type :comment/erased :comment/id (:comment/id command)}]}
     {:events []}))
 
-(defn- decide-request-subscription
-  [db command]
-  (let [id (:subscriber/id command)]
-    (cond
-      (not (text/id? id)) (refuse "A subscriber needs an id.")
-      (subscriber db id) {:events []}
-      :else {:events [{:event/type :subscriber/requested :subscriber/id id}]})))
-
-(defn- decide-confirm-subscription
-  [db command]
-  (let [found (subscriber db (:subscriber/id command))]
-    (cond
-      (nil? found) (refuse "There is no such subscriber.")
-      (= "confirmed" (:status found)) {:events []}
-      :else {:events [{:event/type :subscriber/confirmed :subscriber/id (:subscriber/id command)}]})))
-
-(defn- decide-leave
-  [db command]
-  (if (subscriber db (:subscriber/id command))
-    {:events [{:event/type :subscriber/left :subscriber/id (:subscriber/id command)}]}
-    {:events []}))
-
-(defn- decide-expire
-  [db command]
-  (let [found (subscriber db (:subscriber/id command))]
-    (if (= "requested" (:status found))
-      {:events [{:event/type :subscriber/expired :subscriber/id (:subscriber/id command)}]}
-      {:events []})))
-
 (defn- decide-offer-partner
   [db {:keys [domain]}]
   (let [found (partner db domain)]
@@ -248,10 +216,6 @@
     :comment/show (decide-comment-status db command "visible" :comment/shown)
     :comment/report (decide-report-comment db command)
     :comment/erase (decide-erase-comment db command)
-    :subscriber/request (decide-request-subscription db command)
-    :subscriber/confirm (decide-confirm-subscription db command)
-    :subscriber/leave (decide-leave db command)
-    :subscriber/expire (decide-expire db command)
     :partner/offer (decide-offer-partner db command)
     :partner/receive-offer (decide-receive-offer db command)
     :partner/decline (decide-decline-partner db command)
@@ -292,11 +256,6 @@
     :comment/shown [["update comments set status = 'visible', reason = null, reports = 0 where id = ?" (:comment/id event)]]
     :comment/reported [["update comments set reports = reports + 1 where id = ?" (:comment/id event)]]
     :comment/erased [["delete from comments where id = ?" (:comment/id event)]]
-
-    :subscriber/requested [["insert into subscribers (id, status, at) values (?, 'requested', ?)" (:subscriber/id event) (at event)]]
-    :subscriber/confirmed [["update subscribers set status = 'confirmed', at = ? where id = ?" (at event) (:subscriber/id event)]]
-    :subscriber/left [["delete from subscribers where id = ?" (:subscriber/id event)]]
-    :subscriber/expired [["delete from subscribers where id = ?" (:subscriber/id event)]]
 
     :partner/offered [["insert into partners (domain, state, at) values (?, 'offered', ?) on conflict (domain) do update set state = 'offered', at = excluded.at" (:domain event) (at event)]]
     :partner/offer-received [["insert into partners (domain, state, name, at) values (?, 'received', ?, ?) on conflict (domain) do update set state = 'received', name = excluded.name, at = excluded.at" (:domain event) (:name event) (at event)]]
@@ -361,17 +320,6 @@
    all."
   ([db] (select db "select domain, state, name, at from partners order by at desc"))
   ([db state] (select db "select domain, state, name, at from partners where state = ? order by at desc" state)))
-
-(defn subscriber-counts
-  [db]
-  (into {"requested" 0 "confirmed" 0}
-        (map (juxt :status :n))
-        (select db "select status, count(*) as n from subscribers group by status")))
-
-(defn unconfirmed-before
-  "The ids of subscriptions still not confirmed at `at`, an ISO time."
-  [db at]
-  (mapv :id (select db "select id from subscribers where status = 'requested' and at < ?" at)))
 
 (def domain
   {:version version

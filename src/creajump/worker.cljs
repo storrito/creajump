@@ -8,13 +8,14 @@
      POST /api/pieces/<id>/comments     a visitor's comment: name, body, turnstile
      POST /api/comments/<id>/report     a visitor reports a comment
      POST /api/visits                   counts of a visit: likes, views, via, from
-     POST /api/subscribe                an email address asks to subscribe
-     POST /api/subscribe/confirm        the token of the confirmation mail
-     POST /api/subscribe/leave          the token of a subscriber who leaves
+     POST /api/follow                   a browser follows: its push subscription
+     POST /api/unfollow                 a browser stops following: its endpoint
      POST /api/partners/notify          another site says: read my card again
      GET  /.well-known/creajump.json    the site's card, for partners
      GET  /media/<key>                  a file, when there is no MEDIA_ORIGIN
      GET  /p/<id>                       the page, opened at one piece, with its preview tags
+     GET  /manifest.webmanifest         the site as a home screen app
+     GET  /apple-touch-icon.png         the home screen icon on an iPhone
      /admin/api/…                       the creator's, with ADMIN_TOKEN (`creajump.worker.admin`)
 
    The site's data is one Durable Object (`creajump.worker.site`)."
@@ -23,9 +24,9 @@
             [creajump.worker.admin :as admin]
             [creajump.worker.guard :as guard]
             [creajump.worker.http :as http]
-            [creajump.worker.mail :as mail]
             [creajump.worker.media :as media]
             [creajump.worker.partners :as partners]
+            [creajump.worker.push :as push]
             [creajump.worker.site]
             [creajump.worker.stub :as stub]))
 
@@ -47,8 +48,8 @@
              (assoc :domain domain
                     :avatar (media/url env (:avatar settings))
                     :turnstile (http/secret env "TURNSTILE_SITE_KEY")
-                    ;; without a way to send the confirmation, no form
-                    :subscribe (mail/ready? env)))
+                    ;; the key a browser follows with; without it, nobody can
+                    :push (:public (push/site-key env))))
    :pieces (mapv #(piece-for-visitors env %) pieces)
    :partners (mapv #(assoc % :origin (partners/origin env (:domain %))) partners)})
 
@@ -156,61 +157,69 @@
                  (.then (stub/ask env "count" {:likes (tally likes) :views views :received received})
                         (fn [_] (http/json 200 {:counted true} http/open)))))))))
 
-(defn- confirm-link
-  [^js url token]
-  (str (.-origin url) "/?confirm=" token))
+(defn- follow
+  "A browser follows: the subscription its page got from the browser.
+   `replaces` is its address before the browser renewed it."
+  [^js request ^js env]
+  (http/with-json
+    request 4096
+    (fn [{:keys [subscription replaces]}]
+      (if-some [checked (push/subscription subscription)]
+        (if (push/site-key env)
+          (.then (stub/ask env "follow" {:subscription checked :replaces replaces :now (js/Date.now)})
+                 (fn [answer] (http/json 200 answer)))
+          (http/fail 503 "Following is not set up on this site yet."))
+        (http/fail 422 "subscription is the browser's push subscription: endpoint and keys (p256dh, auth).")))))
 
-(defn- send-confirmation
-  "A promise of the Response once the confirmation mail went out, or
-   did not."
-  [env ^js url email token]
-  (-> (stub/ask env "feed" {})
-      (.then (fn [{:keys [settings]}]
-               (mail/send! env (mail/confirmation
-                                {:to email
-                                 :site (let [n (:name settings)] (if (str/blank? n) (.-hostname url) n))
-                                 :link (confirm-link url token)
-                                 :language (:language settings)}))))
-      (.then (fn [sent?]
-               (if sent?
-                 (http/json 202 {:sent true})
-                 (http/fail 502 "The confirmation mail could not be sent. Try again later."))))))
-
-(defn- subscribe-checked
-  [env url email]
-  (.then (stub/ask env "subscribe" {:email email :now (js/Date.now)})
-         (fn [answer]
-           (cond
-             (:error answer) (http/fail 422 (:error answer))
-             (not (:send answer)) (http/json 202 {:sent true})
-             :else (send-confirmation env url email (:token answer))))))
-
-(defn- subscribe
-  [^js request ^js env ^js url]
+(defn- unfollow
+  [^js request ^js env]
   (http/with-json
     request 2048
-    (fn [{:keys [email turnstile]}]
-      (let [email (some-> email str/trim)]
-        (cond
-          (not (mail/ready? env)) (http/fail 503 "Subscribing is not set up on this site yet.")
-          (not (text/email? email)) (http/fail 422 "That is no email address.")
-          :else
-          (.then (guard/human? env turnstile (http/client-ip request))
-                 (fn [human]
-                   (if (false? human)
-                     (http/fail 403 "The check that you are a person failed. Try again.")
-                     (subscribe-checked env url email)))))))))
+    (fn [{:keys [endpoint]}]
+      (if (string? endpoint)
+        (.then (stub/ask env "unfollow" {:endpoint endpoint})
+               (fn [answer] (http/json 200 answer)))
+        (http/fail 422 "endpoint is the address the browser followed with.")))))
 
-(defn- token-action
-  [^js request ^js env method]
-  (http/with-json
-    request 1024
-    (fn [{:keys [token]}]
-      (.then (stub/ask env method {:token token})
-             (fn [answer]
-               (if (:error answer)
-                 (http/fail 410 (:error answer))
-                 (http/json 200 answer)))))))
+(defn- png-avatar
+  "The avatar's key when it is a PNG: the admin page makes it one, 512
+   pixels square, which suits a home screen."
+  [settings]
+  (let [avatar (:avatar settings)]
+    (when (and avatar (str/ends-with? avatar ".png")) avatar)))
+
+(defn- manifest
+  "The site as an app on a home screen: on an iPhone the way to get
+   notifications at all."
+  [^js env ^js url]
+  (.then (stub/ask env "settings" {})
+         (fn [{:keys [settings]}]
+           (let [title (if (str/blank? (:name settings)) (.-hostname url) (:name settings))
+                 icon (some->> (png-avatar settings) (media/url env) (absolute url))]
+             (http/respond 200
+                           (js/JSON.stringify
+                            (clj->js {:id "/"
+                                      :name title
+                                      :short_name (if (> (count title) 12) (str (subs title 0 11) "…") title)
+                                      :lang (:language settings)
+                                      :start_url "/"
+                                      :scope "/"
+                                      :display "standalone"
+                                      :background_color "#000000"
+                                      :theme_color "#000000"
+                                      :icons (if icon
+                                               [{:src icon :sizes "512x512" :type "image/png" :purpose "any"}]
+                                               [{:src "/favicon.svg" :sizes "any" :type "image/svg+xml"}])}))
+                           {"content-type" "application/manifest+json"
+                            "cache-control" "public, max-age=300"})))))
+
+(defn- touch-icon
+  [^js request ^js env]
+  (.then (stub/ask env "settings" {})
+         (fn [{:keys [settings]}]
+           (if-some [key (png-avatar settings)]
+             (media/serve (.-MEDIA env) key request)
+             (http/fail 404 "This site has no PNG picture.")))))
 
 (defn- card
   [^js env ^js url]
@@ -295,9 +304,10 @@
       (report env (nth segments 2))
 
       (and (= "POST" method) (= "/api/visits" path)) (visits request env)
-      (and (= "POST" method) (= "/api/subscribe" path)) (subscribe request env url)
-      (and (= "POST" method) (= "/api/subscribe/confirm" path)) (token-action request env "confirm")
-      (and (= "POST" method) (= "/api/subscribe/leave" path)) (token-action request env "leave")
+      (and (= "POST" method) (= "/api/follow" path)) (follow request env)
+      (and (= "POST" method) (= "/api/unfollow" path)) (unfollow request env)
+      (and (= "GET" method) (= "/manifest.webmanifest" path)) (manifest env url)
+      (and (= "GET" method) (= "/apple-touch-icon.png" path)) (touch-icon request env)
       (and (= "POST" method) (= "/api/partners/notify" path)) (receive-notice request env url)
       (and (= "GET" method) (= "/.well-known/creajump.json" path)) (card env url)
 

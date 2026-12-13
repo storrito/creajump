@@ -2,26 +2,28 @@
   "The creator's API under /admin/api/, for the admin page and for
    Claude Code: `Authorization: Bearer <ADMIN_TOKEN>`.
 
-     GET    overview                        settings, pieces with counts, partners, subscriber counts
+     GET    overview                        settings, pieces with counts, partners, how many follow
      POST   settings                        {settings: {name, handle, bio, avatar, domain, language, jump-after, comments-open}}
      PUT    files?type=<mime>               a file of at most 20 MiB in one request (poster, avatar); its key
      POST   uploads                         {type} starts a large upload: key, upload-id, part-size
      PUT    uploads/part?key=&upload=&n=    part n (from 1) of it; its etag
      POST   uploads/complete                {key, upload-id, parts: [{part, etag}]}
      GET    pieces/<id>                     {id, known}: whether the site ever had it (imports skip it)
-     POST   pieces                          {video: {key, type, width, height, duration, bytes}, poster: {key}, caption, original-at, source, id}
+     POST   pieces                          {video: {key, type, width, height, duration, bytes}, poster: {key}, caption, original-at, source, id, notify}
+                                            followers hear of a new upload a minute later; not of an
+                                            import, of one first posted over 2 days ago, or with notify false
      POST   pieces/<id>                     {caption}
      DELETE pieces/<id>                     takes the piece and its files down
      GET    comments                        the newest comments of every status
      POST   comments/<id>/hide|show|erase
      POST   partners                        {domain} offers to partner, or accepts an offer
-     POST   partners/<domain>/decline|remove
-     GET    subscribers                     the confirmed addresses as CSV, with leave links"
+     POST   partners/<domain>/decline|remove"
   (:require [clojure.string :as str]
             [creajump.text :as text]
             [creajump.worker.http :as http]
             [creajump.worker.media :as media]
             [creajump.worker.partners :as partners]
+            [creajump.worker.push :as push]
             [creajump.worker.stub :as stub]))
 
 (defn- decided
@@ -42,7 +44,7 @@
            (http/json 200 (-> answer
                               (assoc :domain (partners/own-domain settings url)
                                      :media-origin (http/secret env "MEDIA_ORIGIN")
-                                     :mail (some? (http/secret env "MAIL_FROM"))
+                                     :push (some? (push/site-key env))
                                      :turnstile (some? (http/secret env "TURNSTILE_SECRET")))
                               (update :pieces (fn [pieces]
                                                 (mapv (fn [p] (assoc p
@@ -99,18 +101,37 @@
                (fn [done] (http/json 200 done)))
         (http/fail 422 "Completing needs key, upload-id and the parts with their etags.")))))
 
+(def news-days
+  "A piece first posted longer ago than this is no news: publishing it
+   notifies nobody."
+  2)
+
+(defn- news?
+  "Whether followers should hear of the piece: an upload, posted now or
+   lately, unless the creator said not to."
+  [{:keys [source original-at notify]} now]
+  (and (not (false? notify))
+       (contains? #{nil "upload"} source)
+       (or (nil? original-at)
+           (< (- now (.getTime (js/Date. original-at))) (* news-days 24 60 60 1000)))))
+
 (defn- publish
-  [request env]
+  [request env ^js url]
   (http/with-json request 16384
     (fn [{:keys [id] :as body}]
       (.then (stub/execute env (cond-> (merge {:command/type :piece/publish}
                                               (select-keys body [:video :poster :caption :original-at :source]))
                                  (text/id? id) (assoc :piece/id id)))
              (fn [answer]
-               (if (:error answer)
-                 (http/fail 422 (:error answer))
-                 (http/json 201 {:id (or (some :piece/id (:events answer)) id)
-                                 :published (boolean (seq (:events answer)))})))))))
+               (let [piece-id (or (some :piece/id (:events answer)) id)
+                     published? (boolean (seq (:events answer)))
+                     respond #(http/json 201 {:id piece-id :published published? :notify (boolean %)})]
+                 (cond
+                   (:error answer) (http/fail 422 (:error answer))
+                   (and published? (news? body (js/Date.now)))
+                   (.then (stub/ask env "notify" {:piece-id piece-id :origin (.-origin url) :now (js/Date.now)})
+                          (fn [{:keys [queued]}] (respond queued)))
+                   :else (respond false))))))))
 
 (defn- change-piece
   [request env piece-id]
@@ -169,23 +190,6 @@
                           (decided answer)))
         (js/Promise.resolve (http/fail 404 "decline or remove."))))))
 
-(defn- csv-cell
-  [s]
-  (str "\"" (str/replace (str s) "\"" "\"\"") "\""))
-
-(defn- subscribers
-  [env ^js url]
-  (.then (stub/ask env "subscribers" {})
-         (fn [rows]
-           (http/respond 200
-                         (str/join "\n" (cons "email,subscribed_at,leave_link"
-                                              (map (fn [{:keys [email at token]}]
-                                                     (str/join "," (map csv-cell [email at (str (.-origin url) "/?leave=" token)])))
-                                                   rows)))
-                         {"content-type" "text/csv; charset=utf-8"
-                          "content-disposition" "attachment; filename=\"subscribers.csv\""
-                          "cache-control" "no-store"}))))
-
 (defn- dispatch
   [^js request ^js env ^js ctx ^js url segments]
   (let [method (.-method request)]
@@ -203,14 +207,13 @@
                            (.then (stub/ask env "known" {:piece-id piece-id})
                                   (fn [{:keys [known]}] (http/json 200 {:id piece-id :known known})))
                            (http/fail 404 "There is no such address.")))
-      ["POST" "pieces"] (if (= 1 (count segments)) (publish request env) (change-piece request env (second segments)))
+      ["POST" "pieces"] (if (= 1 (count segments)) (publish request env url) (change-piece request env (second segments)))
       ["DELETE" "pieces"] (remove-piece env ctx (second segments))
       ["GET" "comments"] (.then (stub/ask env "adminComments" {}) (fn [rows] (http/json 200 {:comments rows})))
       ["POST" "comments"] (comment-action env (second segments) (get segments 2))
       ["POST" "partners"] (if (= 1 (count segments))
                             (offer-partner request env ctx url)
                             (partner-action env ctx url (second segments) (get segments 2)))
-      ["GET" "subscribers"] (subscribers env url)
       (http/fail 404 "There is no such address."))))
 
 (defn route

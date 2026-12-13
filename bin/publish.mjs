@@ -5,11 +5,14 @@
 // API, then the piece published.
 //
 //   node bin/publish.mjs <video> [<video> …] [--caption "…"] [--original-at 2024-05-01T10:00:00Z]
-//                        [--source import:instagram] [--keep]
+//                        [--source import:instagram] [--keep] [--quiet]
 //
 // The site and its key come from .site.env (written by the setup) or the
 // environment: SITE_URL=https://example.com and ADMIN_TOKEN=….
 // --keep uploads the file as it is (only when it is an H.264 MP4 already).
+// Followers get a notification of a new video a minute later; --quiet
+// publishes without one (an import or an --original-at more than two
+// days ago never notifies).
 // Needs ffmpeg and ffprobe on the PATH.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync, existsSync } from 'node:fs';
@@ -92,7 +95,7 @@ async function uploadVideo(config, path) {
   return { key: started.key, bytes: bytes.length };
 }
 
-export async function publish(config, file, { caption = '', originalAt, source, keep = false, id } = {}) {
+export async function publish(config, file, { caption = '', originalAt, source, keep = false, id, quiet = false } = {}) {
   const { dir, video, poster, meta } = prepare(file, keep);
   try {
     const uploaded = await uploadVideo(config, video);
@@ -104,6 +107,7 @@ export async function publish(config, file, { caption = '', originalAt, source, 
       ...(originalAt ? { 'original-at': originalAt } : {}),
       ...(source ? { source } : {}),
       ...(id ? { id } : {}),
+      ...(quiet ? { notify: false } : {}),
     };
     return await api(config, 'POST', 'pieces', JSON.stringify(body), 'application/json');
   } finally {
@@ -120,6 +124,7 @@ function args(argv) {
     else if (a === '--original-at') options.originalAt = argv[++i];
     else if (a === '--source') options.source = argv[++i];
     else if (a === '--keep') options.keep = true;
+    else if (a === '--quiet') options.quiet = true;
     else files.push(a);
   }
   return { files, options };
@@ -128,13 +133,14 @@ function args(argv) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { files, options } = args(process.argv.slice(2));
   if (!files.length) {
-    console.error('Usage: node bin/publish.mjs <video> [<video> …] [--caption "…"] [--original-at <ISO time>] [--keep]');
+    console.error('Usage: node bin/publish.mjs <video> [<video> …] [--caption "…"] [--original-at <ISO time>] [--keep] [--quiet]');
     process.exit(2);
   }
   const config = siteConfig();
   for (const file of files) {
     statSync(file);
     const answer = await publish(config, file, options);
-    console.log(`${file} -> ${config.site}/p/${answer.id}${answer.published ? '' : ' (was there already)'}`);
+    const note = !answer.published ? ' (was there already)' : answer.notify ? ' (followers get a notification in a minute)' : '';
+    console.log(`${file} -> ${config.site}/p/${answer.id}${note}`);
   }
 }

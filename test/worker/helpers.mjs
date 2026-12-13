@@ -44,5 +44,11 @@ export async function piece(caption = 'Hello', extra = {}) {
     caption,
     ...extra,
   });
-  return { id: published.body.id, video: video.body.key, poster: poster.body.key, status: published.status };
+  return {
+    id: published.body.id,
+    video: video.body.key,
+    poster: poster.body.key,
+    status: published.status,
+    notify: published.body.notify,
+  };
 }

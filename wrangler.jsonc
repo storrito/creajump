@@ -14,7 +14,15 @@
     "directory": "dist/public",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/admin/api/*", "/media/*", "/p/*", "/.well-known/creajump.json"]
+    "run_worker_first": [
+      "/api/*",
+      "/admin/api/*",
+      "/media/*",
+      "/p/*",
+      "/.well-known/creajump.json",
+      "/manifest.webmanifest",
+      "/apple-touch-icon.png"
+    ]
   },
   "durable_objects": {
     "bindings": [
@@ -31,12 +39,7 @@
   ],
   // Workers AI checks comments (creajump.worker.guard)
   "ai": { "binding": "AI" },
-  // the confirmation mail of a subscription (creajump.worker.mail)
-  "send_email": [{ "name": "EMAIL" }],
   "vars": {
-    // the sender of the confirmation mail, an address of your domain
-    // once `wrangler email sending enable <domain>` ran; empty: no subscribing
-    "MAIL_FROM": "",
     // https://media.<your domain> once the bucket has that custom domain;
     // empty: files come through the Worker
     "MEDIA_ORIGIN": "",
@@ -46,4 +49,6 @@
   // Secrets, set with `wrangler secret put`:
   //   ADMIN_TOKEN       the creator's key to /admin and the admin API
   //   TURNSTILE_SECRET  Turnstile's secret key
+  //   VAPID_PRIVATE_KEY the key that signs notifications to followers,
+  //                     from `node bin/push-key.mjs`; without it, no following
 }

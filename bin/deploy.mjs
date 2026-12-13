@@ -12,11 +12,10 @@
 //     "worker": "creajump",                  the Worker's name in the account
 //     "domains": ["example.com"],            where the site answers
 //     "media": "https://media.example.com",  the bucket's own domain, or ""
-//     "mailFrom": "hello@example.com",       sender of confirmation mails, or ""
 //     "turnstileSiteKey": "0x4AAAA…"         Turnstile's public key, or ""
 //   }
-// The secrets (ADMIN_TOKEN, TURNSTILE_SECRET) are not in it: they are set
-// once with `npx wrangler secret put` and stay.
+// The secrets (ADMIN_TOKEN, TURNSTILE_SECRET, VAPID_PRIVATE_KEY) are not in
+// it: they are set once with `npx wrangler secret put` and stay.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -25,7 +24,6 @@ export function deployArgs(site) {
   for (const domain of site.domains || []) args.push('--domain', domain);
   const vars = {
     MEDIA_ORIGIN: site.media || '',
-    MAIL_FROM: site.mailFrom || '',
     TURNSTILE_SITE_KEY: site.turnstileSiteKey || '',
   };
   for (const [key, value] of Object.entries(vars)) args.push('--var', `${key}:${value}`);

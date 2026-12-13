@@ -1,30 +1,35 @@
 (ns creajump.worker.site
   "The Durable Object class of a site, `Site`: one Object for the whole
    site (named \"site\"), the single writer of its events
-   (`creajump.site`) and of two tables beside them:
+   (`creajump.site`) and of the tables beside them:
 
-     personal   what visitors gave: a comment's name and text, a
-                subscriber's email address and link token. Outside the
-                log, so that erasing a person's data erases it.
+     personal   what visitors wrote: a comment's name and text. Outside
+                the log, so that erasing a person's data erases it.
+     followers  the browsers that get a notification of a new piece:
+                the address at their push service and their keys.
+     outbox     the pieces whose notifications are still to go out, and
+                how far they got.
      counters   likes, views and the visitors each partner sent: counts
                 that change with every visit and decide nothing.
 
    Only the Worker reaches it (`creajump.worker`). Every method takes
-   and answers transit JSON text. Nothing here awaits, which keeps the
-   Object the single writer."
+   and answers transit JSON text. Nothing here awaits but the alarm,
+   which sends the notifications and touches no event: the Object stays
+   the single writer of its log."
   (:require ["cloudflare:workers" :as cf]
             [clojure.string :as str]
             [cljf.x :refer [defclass]]
             [creajump.site :as site]
-            [creajump.text :as text]
+            [creajump.worker.media :as media]
+            [creajump.worker.push :as push]
             [worker-event-sourcing.store :as store]))
 
 (def durable-object cf/DurableObject)
 
 (def side-tables
-  ["create table if not exists personal (id text primary key, kind text not null, email text, token text, name text, body text, mailed_at integer)"
-   "create index if not exists personal_email on personal (email)"
-   "create index if not exists personal_token on personal (token)"
+  ["create table if not exists personal (id text primary key, kind text not null, name text, body text)"
+   "create table if not exists followers (id integer primary key, endpoint text not null unique, p256dh text not null, auth text not null, at integer not null)"
+   "create table if not exists outbox (piece_id text primary key, origin text not null, after integer not null default 0, due integer not null)"
    "create table if not exists counters (kind text not null, key text not null, n integer not null default 0, primary key (kind, key))"])
 
 (defn- sql [^js ctx] (.-sql (.-storage ctx)))
@@ -102,80 +107,109 @@
       (store/exec! (sql ctx) "delete from personal where id = ? and kind = 'comment'" comment-id))
     decision))
 
-(def resend-after
-  "How long a requested subscription waits before another confirmation
-   mail may go to the same address, in milliseconds."
-  (* 10 60 1000))
-
-(def unconfirmed-days
-  "How long an address that was never confirmed is kept."
-  7)
-
-(defn- expire!
-  "Deletes the addresses that were never confirmed within
-   `unconfirmed-days`."
-  [^js ctx now]
-  (let [at (.toISOString (js/Date. (- now (* unconfirmed-days 24 60 60 1000))))]
-    (doseq [subscriber-id (site/unconfirmed-before (sql ctx) at)]
-      (execute! ctx {:command/type :subscriber/expire :subscriber/id subscriber-id})
-      (store/exec! (sql ctx) "delete from personal where id = ?" subscriber-id))))
-
-(defn subscribe!
-  "An email address asks to subscribe. Answers what to send: a
-   confirmation (`:token`), or nothing (`:send false`) when it is
-   confirmed already or a mail went out a moment ago. The visitor is
-   told the same either way, so nobody learns whether an address is
-   subscribed."
-  [^js ctx {:keys [email now]}]
-  (expire! ctx now)
+(defn follow!
+  "A browser follows the site, or renews its address: `replaces` is
+   the address it had."
+  [^js ctx {:keys [subscription replaces now]}]
   (let [db (sql ctx)
-        email (str/lower-case email)
-        found (first (store/select db "select p.id, p.token, p.mailed_at, s.status from personal p join subscribers s on s.id = p.id where p.kind = 'subscriber' and p.email = ?" email))]
+        {:keys [endpoint p256dh auth]} subscription]
+    (when (and (string? replaces) (not= replaces endpoint))
+      (store/exec! db "delete from followers where endpoint = ?" replaces))
+    (store/exec! db (str "insert into followers (endpoint, p256dh, auth, at) values (?, ?, ?, ?) "
+                         "on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth")
+                 endpoint p256dh auth now)
+    {:following true}))
+
+(defn unfollow!
+  "The browser's address is deleted, not kept."
+  [^js ctx {:keys [endpoint]}]
+  (store/exec! (sql ctx) "delete from followers where endpoint = ?" endpoint)
+  {:following false})
+
+(defn- follower-count
+  [db]
+  (:n (first (store/select db "select count(*) as n from followers"))))
+
+(def notify-delay
+  "How long after publishing the notification goes out, in
+   milliseconds: time to fix a caption or take the piece down, and for
+   the feed the edge keeps (`creajump.worker/feed-max-age`) to show it."
+  (* 60 1000))
+
+(def batch-size
+  "Followers per run of the alarm. Each is one request, and the Workers
+   Free plan allows 50 per run."
+  40)
+
+(defn- schedule!
+  "The alarm set to when the next notification is due, or none."
+  [^js ctx]
+  (if-some [due (:due (first (store/select (sql ctx) "select min(due) as due from outbox")))]
+    (.setAlarm (storage ctx) due)
+    (.deleteAlarm (storage ctx))))
+
+(defn notify!
+  "The followers will hear of the piece `piece-id`, which opens at
+   `origin`, in `notify-delay`."
+  [^js ctx {:keys [piece-id origin now]}]
+  (let [db (sql ctx)]
+    (if (site/piece-by-id db piece-id)
+      (do (store/exec! db "insert into outbox (piece_id, origin, after, due) values (?, ?, 0, ?) on conflict (piece_id) do nothing"
+                       piece-id origin (+ now notify-delay))
+          (schedule! ctx)
+          {:queued true})
+      {:queued false})))
+
+(defn- absolute
+  [origin u]
+  (if (and u (str/starts-with? u "/")) (str origin u) u))
+
+(defn- send-batch!
+  "Sends the notification of the job's piece to the next batch of
+   followers; forgets the ones whose browser no longer takes them."
+  [^js ctx ^js env {:keys [piece_id] :as job} piece key followers now]
+  (let [db (sql ctx)
+        settings (site/settings-of db)
+        ;; the site's own domain, even when the piece came in through another address
+        origin (if-some [domain (:domain settings)] (str "https://" domain) (:origin job))
+        message (push/message {:settings settings :piece piece :origin origin
+                               :icon (absolute origin (media/url env (:avatar settings)))})]
+    (-> (push/authorizations key followers origin now)
+        (.then (fn [headers]
+                 (js/Promise.all
+                  (clj->js (map #(push/send! % message (get headers (push/audience (:endpoint %)))) followers)))))
+        (.then (fn [outcomes]
+                 (doseq [[follower outcome] (map vector followers outcomes)]
+                   (when (= :gone outcome)
+                     (store/exec! db "delete from followers where id = ?" (:id follower))))
+                 (if (< (count followers) batch-size)
+                   (store/exec! db "delete from outbox where piece_id = ?" piece_id)
+                   (store/exec! db "update outbox set after = ? where piece_id = ?" (:id (last followers)) piece_id)))))))
+
+(defn alarm!
+  "One batch of the notifications that are due, then the alarm set
+   again while any are left. A piece taken down meanwhile, or a site
+   without its key, notifies nobody."
+  [^js ctx ^js env]
+  (let [db (sql ctx)
+        now (js/Date.now)
+        job (first (store/select db "select piece_id, origin, after from outbox where due <= ? order by due limit 1" now))
+        piece (when job (site/piece-by-id db (:piece_id job)))
+        key (push/site-key env)
+        followers (when (and piece key)
+                    (vec (store/select db "select id, endpoint, p256dh, auth from followers where id > ? order by id limit ?"
+                                       (:after job) batch-size)))]
     (cond
-      (= "confirmed" (:status found)) {:send false}
+      (nil? job) (schedule! ctx)
 
-      (and found (< (- now (or (:mailed_at found) 0)) resend-after)) {:send false}
+      (empty? followers)
+      (do (store/exec! db "delete from outbox where piece_id = ?" (:piece_id job))
+          (schedule! ctx))
 
-      found (do (store/exec! db "update personal set mailed_at = ? where id = ?" now (:id found))
-                {:send true :token (:token found)})
-
-      :else (let [subscriber-id (id)
-                  token (str (random-uuid) (random-uuid))]
-              (store/exec! db "insert into personal (id, kind, email, token, mailed_at) values (?, 'subscriber', ?, ?, ?)"
-                           subscriber-id email token now)
-              (let [decision (execute! ctx {:command/type :subscriber/request :subscriber/id subscriber-id})]
-                (if (:error decision)
-                  (do (store/exec! db "delete from personal where id = ?" subscriber-id) decision)
-                  {:send true :token token}))))))
-
-(defn- subscriber-by-token
-  [db token]
-  (when (and (string? token) (<= 64 (count token) 100))
-    (first (store/select db "select id from personal where kind = 'subscriber' and token = ?" token))))
-
-(defn confirm!
-  [^js ctx {:keys [token]}]
-  (if-some [found (subscriber-by-token (sql ctx) token)]
-    (let [decision (execute! ctx {:command/type :subscriber/confirm :subscriber/id (:id found)})]
-      (if (:error decision) decision {:confirmed true}))
-    {:error "This link is no longer good: subscribe again."}))
-
-(defn leave!
-  "The subscriber's address is deleted, not kept."
-  [^js ctx {:keys [token]}]
-  (if-some [found (subscriber-by-token (sql ctx) token)]
-    (let [decision (execute! ctx {:command/type :subscriber/leave :subscriber/id (:id found)})]
-      (if (:error decision)
-        decision
-        (do (store/exec! (sql ctx) "delete from personal where id = ?" (:id found))
-            {:left true})))
-    {:left true}))
-
-(defn subscribers
-  "The confirmed addresses with their leave tokens: for the export and
-   for mail to all of them."
-  [^js ctx _]
-  (store/select (sql ctx) "select p.email, p.token, s.at from personal p join subscribers s on s.id = p.id where s.status = 'confirmed' order by s.at"))
+      :else
+      (-> (send-batch! ctx env job piece key followers now)
+          (.catch (fn [^js e] (js/console.error "notifications failed" (.-stack e))))
+          (.then (fn [_] (schedule! ctx)))))))
 
 (def count-limit
   "The most one visit may add to one counter: a page that reports more
@@ -201,7 +235,7 @@
 
 (defn overview
   "The creator's view of the site: settings, every piece with its
-   counts, partners with what they sent, subscriber counts."
+   counts, partners with what they sent, how many follow."
   [^js ctx _]
   (let [db (sql ctx)
         likes (counts db "like")
@@ -218,7 +252,7 @@
                          (into out page)
                          (recur (:id (peek page)) (into out page))))))
      :partners (mapv (fn [p] (assoc p :received (get from (:domain p) 0))) (site/partners db))
-     :subscribers (site/subscriber-counts db)}))
+     :followers (follower-count db)}))
 
 (defn piece
   [^js ctx {:keys [piece-id]}]
@@ -228,6 +262,10 @@
 (defn known
   [^js ctx {:keys [piece-id]}]
   {:known (site/known? (sql ctx) piece-id)})
+
+(defn settings
+  [^js ctx _]
+  {:settings (site/settings-of (sql ctx))})
 
 (defn partners
   [^js ctx _]
@@ -240,14 +278,14 @@
    "comments" comments
    "adminComments" admin-comments
    "eraseComment" erase-comment!
-   "subscribe" subscribe!
-   "confirm" confirm!
-   "leave" leave!
-   "subscribers" subscribers
+   "follow" follow!
+   "unfollow" unfollow!
+   "notify" notify!
    "count" count!
    "overview" overview
    "piece" piece
    "known" known
+   "settings" settings
    "partners" partners})
 
 (defn call
@@ -269,4 +307,6 @@
     (store/encode (execute! (.-ctx this) (store/decode text))))
   ;; not `call`: a stub's call would be Function.prototype.call
   (ask [this name text]
-    (call (.-ctx this) name text)))
+    (call (.-ctx this) name text))
+  (alarm [this]
+    (alarm! (.-ctx this) (.-env this))))

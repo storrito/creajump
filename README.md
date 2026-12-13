@@ -1,11 +1,13 @@
 # creajump
 
 **Your videos, on your own domain.** A TikTok-like feed that you own: your domain, your
-Cloudflare account, your videos, your subscribers. No platform can ban you from your
+Cloudflare account, your videos, your followers. No platform can ban you from your
 own site.
 
-- Visitors swipe up and down through your videos, like, comment with just a name and
-  subscribe by email. No account, no app, no cookies, no tracking.
+- Visitors swipe up and down through your videos, like and comment with just a name.
+  One tap on Follow, and every new video comes as a notification from their browser:
+  no account, no email, no app, no cookies, no tracking. The site sends the
+  notifications itself, with no push service to pay.
 - **The jump network**: connect with other creators, and your feeds show each other's
   videos. A visitor swipes sideways to jump to the other creator's site and back. Each
   site sends back as many visitors as it gets.
@@ -25,7 +27,7 @@ You need a computer with [Claude Code](https://claude.com/claude-code) and about
 3. Start Claude Code in it and say: **"Set up my site"**
 
 Your Claude follows [the setup](.claude/skills/setup/SKILL.md): it registers or connects
-your domain, creates the storage, deploys, sets up spam protection and email, writes
+your domain, creates the storage, deploys, sets up spam protection and notifications, writes
 your legal pages with you and publishes your first videos. It asks you only for what
 only you can do: signing in, paying, your legal details.
 
@@ -39,11 +41,10 @@ You pay Cloudflare directly; this project is free (MIT).
 - **Domain**: at cost at Cloudflare's registrar, about 10 US$ a year for a .com.
 - **Up to roughly a million views a month**: 0 US$ on Cloudflare's free plan. Pages are
   static files (free and unlimited), videos come from R2 with no download fees, and the
-  Worker runs only a few times per visit.
-- **Email subscribing**: needs the Workers Paid plan, 5 US$ a month (it includes about
-  10 million Worker requests, enough for millions of views).
-- **Much larger audiences**: a few dollars per further ten million views, mostly R2 reads
-  and Worker requests.
+  Worker runs only a few times per visit. Notifications to followers cost nothing
+  extra: one small request per follower and video.
+- **Much larger audiences**: the Workers Paid plan (5 US$ a month), then a few dollars
+  per further ten million views, mostly R2 reads and Worker requests.
 
 These are estimates from Cloudflare's list prices (December 2026); your dashboard shows
 the real numbers.
@@ -72,7 +73,8 @@ videos are reported to the partner (`POST /api/visits`, numbers only).
 ClojureScript with [Clojurific](https://github.com/WhimsicalCode/clojurific),
 [Replicant](https://replicant.fun) and
 [worker-event-sourcing](https://github.com/maxweber/worker-event-sourcing), on
-Cloudflare Workers, Durable Objects (SQLite), R2, Workers AI, Turnstile and Email Service.
+Cloudflare Workers, Durable Objects (SQLite), R2, Workers AI and Turnstile; Web Push
+(RFC 8291, RFC 8292) without a push provider.
 Node 20+ and Java 17+ (`npx cljf setup-java`).
 
 ```sh

@@ -35,7 +35,5 @@
   (is (= "Ana B" (text/clean-name "  Ana \n B ")))
   (is (nil? (text/clean-comment "   ")))
   (is (= "a\n\n\nb" (text/clean-comment "a\n\n\n\n\n\nb")))
-  (is (text/email? "ana@example.com"))
-  (is (not (text/email? "ana@example")))
   (is (text/instant? "2024-05-01T10:00:00Z"))
   (is (not (text/instant? "yesterday"))))

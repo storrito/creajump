@@ -1,6 +1,7 @@
 (ns creajump.admin
   "The creator's page at /admin: post videos (from the phone too),
-   change captions, look after comments, partners and subscribers, and
+   change captions, look after comments and partners, see who follows,
+   and
    the site's settings. The admin token is its key: the setup gives the
    creator a link /admin#key=<token> once, the browser keeps it."
   (:require [clojure.string :as str]
@@ -57,17 +58,6 @@
     (when (seq changed)
       (call! "POST" "settings" {:settings changed}))))
 
-(defn- download-subscribers!
-  []
-  (-> (js/fetch "/admin/api/subscribers" #js {:headers #js {"authorization" (str "Bearer " (token))}})
-      (.then (fn [^js r] (.blob r)))
-      (.then (fn [blob]
-               (let [a (js/document.createElement "a")]
-                 (set! (.-href a) (js/URL.createObjectURL blob))
-                 (set! (.-download a) "subscribers.csv")
-                 (.click a))))
-      (.catch fail!)))
-
 (defn act!
   [[kind & args]]
   (case kind
@@ -82,11 +72,10 @@
     :offer (do (call! "POST" "partners" {:domain (or (first args) (:partner @!state))}) (swap! !state assoc :partner ""))
     :partner (let [[domain action] args] (call! "POST" (str "partners/" domain "/" action) {}))
     :form (let [[k v] args] (swap! !state assoc-in [:form k] v))
-    :avatar (-> (upload/put-image! (token) (first args))
+    :avatar (-> (upload/put-avatar! (token) (first args))
                 (.then (fn [key] (call! "POST" "settings" {:settings {:avatar key}})))
                 (.catch fail!))
     :save-settings (save-settings!)
-    :subscribers (download-subscribers!)
     (js/console.warn "unknown action" (pr-str kind))))
 
 (defn- piece-row
@@ -159,15 +148,14 @@
         (when (= "received" state) [:button.small {:on {:click [:partner domain "decline"]}} "Decline"])
         (when (#{"connected" "offered"} state) [:button.small.danger {:on {:click [:partner domain "remove"]}} "End"])]])]])
 
-(defn- subscribers-tab
+(defn- followers-tab
   [{:keys [overview]}]
-  (let [{:keys [confirmed requested]} (:subscribers overview)]
-    [:div
-     [:p [:strong confirmed] " confirmed subscribers, " requested " waiting for their confirmation."]
-     (when-not (:mail overview)
-       [:p.error "Subscribing is off: the site has no sender address (MAIL_FROM). Ask Claude to set up email sending."])
-     [:p "To write to them, export the list into a newsletter tool. Every row has the person's own leave link: put it into every mail."]
-     [:button.small {:on {:click [:subscribers]}} "Download CSV"]]))
+  [:div
+   [:p [:strong (:followers overview 0)] " browsers follow this site."]
+   (if (:push overview)
+     [:p "Each gets a notification a minute after you post a video here (not for an import, and not for a video first posted more than two days ago)."]
+     [:p.error "Following is off: the site has no key for notifications (VAPID_PRIVATE_KEY). Ask Claude to set up notifications."])
+   [:p.muted "A follower is a browser on one device, not an email address: there is nothing to export, and nobody's name is known."]])
 
 (defn- field
   [form k label & [attrs]]
@@ -198,11 +186,11 @@
    [:div.setup
     [:h3 "Set up"]
     [:p (if (:turnstile overview) "✓ Turnstile checks comments for bots." "✗ No Turnstile: every comment waits for you.")]
-    [:p (if (:mail overview) "✓ Email sending is set up." "✗ No email sending: subscribing is off.")]
+    [:p (if (:push overview) "✓ Visitors can follow: new videos come as notifications." "✗ No key for notifications: nobody can follow.")]
     [:p (if (:media-origin overview) (str "✓ Videos come from " (:media-origin overview) ".")
             "✗ Videos come through the Worker: fine to start, a media domain is cheaper when busy.")]]])
 
-(def tabs [[:pieces "Videos"] [:comments "Comments"] [:partners "Partners"] [:subscribers "Subscribers"] [:settings "Settings"]])
+(def tabs [[:pieces "Videos"] [:comments "Comments"] [:partners "Partners"] [:followers "Followers"] [:settings "Settings"]])
 
 (defn- view
   [{:keys [token tab overview message] :as state}]
@@ -223,7 +211,7 @@
         :pieces (pieces-tab state)
         :comments (comments-tab state)
         :partners (partners-tab state)
-        :subscribers (subscribers-tab state)
+        :followers (followers-tab state)
         :settings (settings-tab state))])])
 
 (defn- render! []

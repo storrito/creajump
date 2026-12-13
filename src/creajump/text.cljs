@@ -1,13 +1,12 @@
 (ns creajump.text
   "Checks of the small pieces of text that come in from outside: ids,
-   domains, media keys, names, email addresses. Shared by the domain,
+   domains, media keys, names. Shared by the domain,
    the Worker and the pages."
   (:require [clojure.string :as str]))
 
 (def caption-limit 2200)
 (def name-limit 40)
 (def comment-limit 500)
-(def email-limit 254)
 
 (defn id?
   "An id the site made: letters, digits and dashes, 8 to 64 long."
@@ -51,14 +50,6 @@
   (and (string? s)
        (boolean (re-matches #"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?" s))
        (not (js/isNaN (.getTime (js/Date. s))))))
-
-(defn email?
-  "Good enough to send a confirmation to: the mail that comes back is
-   the real check."
-  [s]
-  (and (string? s)
-       (<= (count s) email-limit)
-       (boolean (re-matches #"[^\s@<>\"]+@[^\s@<>\"]+\.[^\s@<>\"]{2,}" s))))
 
 (defn clean-name
   "A commenter's name: trimmed, inner whitespace folded, at most

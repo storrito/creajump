@@ -6,7 +6,7 @@ description: Set up a creator's own creajump site in their Cloudflare account, f
 # Set up a creajump site
 
 You set up the creator's own video site in their own Cloudflare account. They own all
-of it: the domain, the account, the videos, the subscribers. Work through the steps in
+of it: the domain, the account, the videos, the followers. Work through the steps in
 order. Do every step you can yourself; stop only for what only the creator can do
 (sign up, pay, sign in, their legal details), and then say exactly what to click.
 
@@ -28,8 +28,8 @@ Check, and install what is missing (ask before installing system packages):
    already own, or a subdomain of one they own (like `videos.example.com`)
 3. The country they live in (for the legal pages) and the site's language (English
    or German; others can be added)
-4. Whether visitors should be able to subscribe by email. It needs Cloudflare's paid
-   Workers plan, 5 US$ a month; everything else runs on the free plan.
+
+Everything runs on Cloudflare's free plan.
 
 ## 2. Cloudflare account
 
@@ -39,7 +39,6 @@ Check, and install what is missing (ask before installing system packages):
   Storage → Purchase / Enable. It asks for a payment method even for the free tier
   (10 GB storage and the reads of about a million views a month are free; leaving
   R2 costs nothing, there are no download fees).
-- If they want email subscribing: Workers & Pages → Plans → Workers Paid (5 US$/month).
 
 ## 3. Domain
 
@@ -117,19 +116,25 @@ a secret key.
 Without Turnstile, comments wait for the creator's approval instead of appearing at
 once.
 
-## 8. Email subscribing (only with Workers Paid)
+## 8. Notifications for followers (free)
+
+Visitors follow with one tap and get a browser notification of every new video. The
+site sends them itself (Web Push), signed with its own key:
 
 ```sh
-npx wrangler email sending enable <domain>
+KEY=$(node bin/push-key.mjs)
+printf '%s' "$KEY" | npx wrangler secret put VAPID_PRIVATE_KEY --name <worker>
+printf "VAPID_PRIVATE_KEY='%s'\n" "$KEY" >> .site.env
 ```
 
-It adds the mail records (SPF, DKIM) to the domain. Set `"mailFrom": "hello@<domain>"`
-(any name at the domain) in `site.json`. Without it, the site has no subscribe button.
+Tell the creator to save the key (the line in `.site.env`) in their password manager:
+the followers' browsers know the site by it. Never make a new one for a running site:
+every follower would have to follow again. Without it, the site has no Follow button
+for notifications (bookmarking still works).
 
-Cloudflare's mail is for transactional mail: the site sends only the confirmation.
-For telling subscribers about new videos the creator exports the list (admin page →
-Subscribers → CSV) to a newsletter service of their choice; name that service in the
-privacy policy (step 10).
+On an iPhone a visitor can follow only once the site is on their home screen; the
+Follow sheet says how. A square profile picture makes a good home screen icon: the
+admin page turns the uploaded picture into one.
 
 ## 9. Deploy with all settings, then fill in the site
 
@@ -163,8 +168,7 @@ The code is built so that nothing needs a consent banner (no cookies, no trackin
 Ask the creator for what the pages need: full legal name, postal address (in Germany
 a real address where letters reach them; a business address service is an option if
 they do not want their home address public), contact email, VAT id or company register
-entry if they have one, and the newsletter service if they use one. Look up the data
-protection authority responsible for them.
+entry if they have one. Look up the data protection authority responsible for them.
 
 Fill in every `{{…}}`, keep the `[[…]]` parts that apply (without the brackets),
 delete the others, check nothing is left with `grep -n '{{\|\[\[' public/*.html`, and
@@ -176,13 +180,14 @@ in the privacy policy too.
 ## 11. Videos
 
 - One video: `node bin/publish.mjs <file> --caption "…"` (it converts the file for the
-  web with ffmpeg, makes a poster and uploads both).
+  web with ffmpeg, makes a poster and uploads both). Followers get a notification a
+  minute later; `--quiet` publishes without one.
 - The archive: the creator requests their data download (Instagram: Settings → Accounts
   Center → Your information and permissions → Download your information → JSON, with
   media; TikTok: Settings → Account → Download your data → JSON). When the zip arrives,
   unzip it, run `node bin/import.mjs instagram|tiktok <folder> --dry-run`, show the
   creator the list, then run it without `--dry-run`. It can be run again: it skips what
-  is there.
+  is there. An import notifies nobody.
 
 ## 12. Partners
 
@@ -199,5 +204,6 @@ copy (never `.site.env`). Then tell the creator, short:
 - their site address and the admin bookmark
 - how to publish ("tell me: publish this video")
 - that updates are "update the site"
-- what it costs them per month (domain per year; 0 US$ on the free plan, 5 US$ with
-  email subscribing; more only with very large audiences)
+- what it costs them per month (the domain per year; 0 US$ on the free plan; more
+  only with very large audiences)
+- to keep the notification key in their password manager

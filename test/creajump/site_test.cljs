@@ -82,15 +82,6 @@
     (testing "no comment on a missing piece"
       (is (:error (execute! s {:command/type :comment/add :comment/id "comment-03" :piece/id "nope-nope" :status "visible"}))))))
 
-(deftest subscribers
-  (let [s (fresh)]
-    (execute! s {:command/type :subscriber/request :subscriber/id "subscr-01"})
-    (execute! s {:command/type :subscriber/request :subscriber/id "subscr-02"})
-    (execute! s {:command/type :subscriber/confirm :subscriber/id "subscr-01"})
-    (is (= {"requested" 1 "confirmed" 1} (site/subscriber-counts (.-sql s))))
-    (execute! s {:command/type :subscriber/leave :subscriber/id "subscr-01"})
-    (is (= {"requested" 1 "confirmed" 0} (site/subscriber-counts (.-sql s))))))
-
 (deftest partners
   (testing "an offer meets an offer: connected from either side"
     (let [s (fresh)]

@@ -6,9 +6,10 @@
    The page is drawn from one atom with Replicant. What a visitor does
    comes in as data (`act!`); requests and the videos' playing are
    effects done here. Nothing is stored about a visitor on the server
-   but the counts; likes, what was seen and the name for comments stay
-   in this browser."
+   but the counts, and a follower's push subscription; likes, what was
+   seen and the name for comments stay in this browser."
   (:require [clojure.string :as str]
+            [creajump.client.follow :as follow]
             [creajump.client.net :as net]
             [creajump.client.view :as view]
             [creajump.jump :as jump]
@@ -271,21 +272,6 @@
                ok (swap! !state assoc :draft "" :notice (if (= "held" (:status body)) :held :hidden))
                :else (swap! !state assoc :notice (or (:error body) :failed)))))))
 
-(defn- subscribe!
-  []
-  (swap! !state assoc :posting? true :notice nil)
-  (.then (net/post-json "/api/subscribe" {:email (:email @!state) :turnstile (turnstile-token)})
-         (fn [{:keys [ok body]}]
-           (reset-turnstile!)
-           (swap! !state assoc :posting? false :notice (if ok :check-inbox (or (:error body) :failed))))))
-
-(defn- token-action!
-  [path]
-  (swap! !state assoc :posting? true :notice nil)
-  (.then (net/post-json path {:token (:token @!state)})
-         (fn [{:keys [ok body]}]
-           (swap! !state assoc :posting? false :done? ok :notice (when-not ok (or (:error body) :failed))))))
-
 (defn- like!
   [kind id domain]
   (when-not (contains? (:liked @!state) id)
@@ -312,9 +298,9 @@
     :post-comment (post-comment!)
     :report (.then (net/post-json (str "/api/comments/" (first args) "/report") {})
                    (fn [_] (act! [:toast :reported])))
-    :subscribe (subscribe!)
-    :confirm (token-action! "/api/subscribe/confirm")
-    :leave (token-action! "/api/subscribe/leave")
+    :follow (follow/follow! !state (get-in @!state [:site :push]))
+    :unfollow (follow/unfollow! !state)
+    :install (follow/install! !state)
     :share (share! (first args))
     :partner (go-to-partner! (first args) (or (second args) "/"))
     :jump (go-to-partner! (jump-target) "/")
@@ -374,19 +360,15 @@
   (.addEventListener js/window "pageshow" (fn [^js e] (when (.-persisted e) (returned!)))))
 
 (defn- arrival!
-  "Where the visitor came from and what a mail link asks: kept for the
-   session, taken out of the address."
+  "Where the visitor came from: kept for the session, taken out of the
+   address."
   []
   (returned!)
   (when-let [from (net/param "from")]
     (when (re-matches #"[a-z0-9.-]{3,253}" from)
       (.setItem js/sessionStorage "creajump:from" from)
       (.removeItem js/sessionStorage "creajump:from-reported")))
-  (when-let [token (net/param "confirm")]
-    (swap! !state assoc :sheet :confirm :token token))
-  (when-let [token (net/param "leave")]
-    (swap! !state assoc :sheet :leave :token token))
-  (net/drop-params! ["from" "confirm" "leave"])
+  (net/drop-params! ["from"])
   (swap! !state assoc :from (.getItem js/sessionStorage "creajump:from")))
 
 (defn- start-at!
@@ -411,6 +393,7 @@
                                       :more? (= 50 (count (:pieces body))) :loaded? true})
                  (set! (.-lang (.-documentElement js/document)) (get-in body [:site :language] "en"))
                  (when-let [n (not-empty (get-in body [:site :name]))] (set! (.-title js/document) n))
+                 (follow/start! !state (get-in body [:site :push]))
                  (seen! 0)
                  (prepare-around!)
                  (start-at!))
@@ -430,6 +413,8 @@
      (act! (with-event action dom-event))))
   (add-watch !state ::render (fn [_ _ _ _] (schedule-render!)))
   (arrival!)
+  (swap! !state assoc :bookmark (follow/bookmark-hint))
+  (follow/watch-install! !state)
   (watch-gestures!)
   (watch-leaving!)
   (render!)
