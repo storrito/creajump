@@ -42,8 +42,8 @@
         liked? (contains? liked (:id piece))]
     [:div.controls
      (if own?
-       [:button.who {:on {:click [:open :subscribe]} :aria-label (t :subscribe)}
-        (avatar site) [:span.follow (icon :plus)]]
+       [:button.who {:on {:click [:open :subscribe]} :aria-label (t (if (:subscribe site) :subscribe :about))}
+        (avatar site) (when (:subscribe site) [:span.follow (icon :plus)])]
        [:button.who {:on {:click [:partner domain "/"]} :aria-label (str (t :visit) " " domain)}
         (avatar site)])
      [:button.control {:class (when liked? "liked") :on {:click [:like kind (:id piece) domain]} :aria-label (t :like)}
@@ -106,13 +106,22 @@
                (when (= :ready state)
                  {:kind :partner :piece piece :site partner-site :domain domain}))))
 
+(defn- legal-links
+  "The legal notice and privacy policy, near every form that takes
+   personal data, and at the end of the feed."
+  [language]
+  [:p.legal [:a {:href "/imprint"} (words/t language :imprint)] " · "
+   [:a {:href "/privacy"} (words/t language :privacy)]])
+
 (defn- end-card
   [{:keys [language site]}]
   [:section.slot.end {:replicant/key "end"}
    [:div.end-text
     (avatar site)
     [:p (words/t language :end)]
-    [:button.primary {:on {:click [:open :subscribe]}} (words/t language :subscribe)]]])
+    (when (:subscribe site)
+      [:button.primary {:on {:click [:open :subscribe]}} (words/t language :subscribe)])
+    (legal-links language)]])
 
 (defn- back-bar
   [{:keys [from language]}]
@@ -167,7 +176,8 @@
         (turnstile (:turnstile site))
         [:button.primary {:type "submit" :disabled posting?} (t :post)]
         (when notice [:p.notice (notice-text language notice)])]
-       [:p.muted (t :closed)])]))
+       [:p.muted (t :closed)])
+     (legal-links language)]))
 
 (defn- subscribe-sheet
   [{:keys [language email posting? notice site]}]
@@ -176,9 +186,11 @@
      [:div.about (avatar site)
       [:div [:strong (or (not-empty (:name site)) (:domain site))]
        (when (seq (:bio site)) [:p (:bio site)])]]
-     [:h2 (t :subscribe-title)]
-     (if (= :check-inbox notice)
-       [:p.notice (t :check-inbox)]
+     (when (:subscribe site) [:h2 (t :subscribe-title)])
+     (cond
+       (not (:subscribe site)) nil
+       (= :check-inbox notice) [:p.notice (t :check-inbox)]
+       :else
        [:form {:on {:submit [:subscribe]}}
         [:input {:type "email" :name "email" :placeholder (t :email) :required true :value (or email "")
                  :autocomplete "email" :on {:input [:input :email :event/value]}}]
@@ -186,7 +198,7 @@
         [:button.primary {:type "submit" :disabled posting?} (t :send)]
         [:p.muted (t :subscribe-note)]
         (when notice [:p.notice (notice-text language notice)])])
-     [:p.legal [:a {:href "/imprint"} (t :imprint)] " · " [:a {:href "/privacy"} (t :privacy)]]]))
+     (legal-links language)]))
 
 (defn- token-sheet
   [{:keys [language posting? notice done?]} title-k button-k done-k action]

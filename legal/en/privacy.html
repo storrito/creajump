@@ -1,0 +1,125 @@
+<!doctype html>
+<!--
+  Template: privacy policy in English, for a creajump site under the GDPR
+  (an EU creator who writes in English). It describes what creajump's code
+  does; whoever changes it (adds a newsletter service, analytics or
+  embedded content) adds to it. The setup (.claude/skills/setup) fills in
+  the {{…}} places and puts the page at public/privacy.html. Parts in
+  [[…]] apply only in the case they name. Not legal advice. Outside the EU
+  the setup adapts it to the creator's country.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy · {{SITE_NAME}}</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <style>
+    body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #111; background: #fff; }
+    main { max-width: 680px; margin: 0 auto; padding: 24px 18px 64px; }
+    h1 { font-size: 26px; } h2 { font-size: 18px; margin-top: 28px; }
+    a { color: inherit; } .back { display: inline-block; margin-bottom: 8px; color: #555; text-decoration: none; }
+  </style>
+</head>
+<body>
+<main>
+  <a class="back" href="/">← {{SITE_NAME}}</a>
+  <h1>Privacy policy</h1>
+
+  <h2>In short</h2>
+  <p>
+    This site sets no cookies, does not track visitors, shows no ads and loads no fonts or scripts from
+    third parties. Personal data comes up only when you comment or subscribe to new videos by email, and
+    in running the site (server logs).
+  </p>
+
+  <h2>Who is responsible</h2>
+  <p>
+    {{FULL_NAME}}, {{STREET}}, {{POSTCODE}} {{CITY}}, {{COUNTRY}}<br>
+    Email: <a href="mailto:{{EMAIL}}">{{EMAIL}}</a>
+  </p>
+
+  <h2>Hosting with Cloudflare</h2>
+  <p>
+    The site, its videos and its data are hosted by Cloudflare, Inc., 101 Townsend St., San Francisco,
+    CA 94107, USA, which processes them on our behalf (processing under Article 28 GDPR). Cloudflare serves
+    the site from a data centre near you. Data may be transferred to the USA; Cloudflare is certified under
+    the EU-US Data Privacy Framework (an adequacy decision of the European Commission), and Standard
+    Contractual Clauses apply as well.
+  </p>
+  <p>
+    When you open the site, Cloudflare processes what is technically needed: your IP address, the time,
+    the address you open and your browser's identification. For troubleshooting and security, request logs
+    are kept for at most 7 days. The legal basis is our legitimate interest in running the site securely
+    (Article 6(1)(f) GDPR).
+  </p>
+
+  <h2>Views and likes</h2>
+  <p>
+    The site counts how often a video was seen and liked only as a number per video, without storing who
+    it was. So that you don't like the same video twice and don't get videos again that you have already
+    seen, your browser remembers this itself (in your device's local storage, not a cookie). It does not
+    leave your device; you delete it in your browser's settings. Storing it is strictly necessary for these
+    functions you use (Article 5(3) of the ePrivacy Directive).
+  </p>
+
+  <h2>Comments</h2>
+  <p>
+    When you comment, we store the name you give (a nickname is fine), your text and the time. Comments are
+    public. We do not store your IP address.
+  </p>
+  <p>
+    To keep out spam, insults and unlawful content, an AI model (Llama Guard) on Cloudflare Workers AI
+    checks each comment before it appears; the text is sent to Cloudflare for this and not used for
+    training. Comments with links appear only after we approve them. The legal basis is our legitimate
+    interest in a clean and lawful comment section (Article 6(1)(f) GDPR). Comments stay until we delete
+    them or you ask us to.
+  </p>
+
+  <h2>Bot protection (Cloudflare Turnstile)</h2>
+  <p>
+    Only when you open the form for comments or subscribing does the site load Cloudflare Turnstile from
+    challenges.cloudflare.com. Turnstile checks, from your IP address and features of your browser, whether
+    a human sends the form. The legal basis is our legitimate interest in protection against automated
+    abuse (Article 6(1)(f) GDPR); accessing your device for it is strictly necessary. More:
+    <a href="https://www.cloudflare.com/turnstile-privacy-policy/">Turnstile privacy addendum</a>.
+  </p>
+
+  <h2>New videos by email</h2>
+  <p>
+    When you subscribe, we store your email address and send you a confirmation email (sent through
+    Cloudflare Email Service). You are subscribed only once you click the link in it; we store the times of
+    subscribing and confirming. Unconfirmed subscriptions are deleted after 7 days. The legal basis is your
+    consent (Article 6(1)(a) GDPR). You can withdraw it at any time with the link in every email; we then
+    delete your address.
+  </p>
+  [[<p>
+    We send the emails about new videos with {{NEWSLETTER_SERVICE}} ({{NEWSLETTER_COMPANY_ADDRESS}}), which
+    processes your address for this on our behalf.
+  </p>]]
+
+  <h2>Videos of connected creators</h2>
+  <p>
+    The feed also shows videos of other creators this site is connected with, marked with their name and
+    domain. Your browser loads these videos and pictures directly from their website, which receives your
+    IP address, and tells it how often its videos were seen here (numbers only). The legal basis is our
+    legitimate interest in showing you videos of connected creators (Article 6(1)(f) GDPR). Their own
+    privacy policy applies to their sites.
+  </p>
+
+  <h2>Your rights</h2>
+  <p>
+    You have the right of access (Article 15 GDPR), rectification (Article 16), erasure (Article 17),
+    restriction of processing (Article 18), data portability (Article 20) and to object to processing based
+    on our legitimate interest (Article 21). You can withdraw consent at any time for the future
+    (Article 7(3)). Write to <a href="mailto:{{EMAIL}}">{{EMAIL}}</a>.
+  </p>
+  <p>
+    You can complain to a data protection supervisory authority, for example the one responsible for us:
+    {{SUPERVISORY_AUTHORITY}}.
+  </p>
+
+  <p>Last updated: {{DATE}}</p>
+</main>
+</body>
+</html>

@@ -14,7 +14,7 @@
     "build": "npm run build:client && npm run build:worker",
     "check": "npm run build && vitest run",
     "dev": "npm run build && wrangler dev --ip 127.0.0.1 --port 8787",
-    "deploy": "npm run build && wrangler deploy",
+    "deploy": "node bin/deploy.mjs",
     "lint": "python3 bin/parens.py",
     "test:browser": "npm run build && playwright test",
     "test:bin": "node --test test/bin/"

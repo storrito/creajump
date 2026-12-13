@@ -12,3 +12,7 @@ playwright-report/
 .lab
 .playwright-mcp
 .prod.vars
+
+# the creator's key and site address for bin/publish.mjs and bin/import.mjs
+.site.env
+import-failed.txt

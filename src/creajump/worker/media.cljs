@@ -28,6 +28,12 @@
   "The largest file one upload may be."
   (* 4 1024 1024 1024))
 
+(def ^:private immutable
+  "A file under a key never changes (a new upload gets a new key), so
+   every cache may keep it for a year: the bucket's own domain serves it
+   with this header too."
+  "public, max-age=31536000, immutable")
+
 (defn url
   "Where a visitor gets the file `key`."
   [^js env key]
@@ -47,7 +53,7 @@
   "Starts an upload in parts: a promise of the key and the upload's id."
   [^js bucket type]
   (if-some [key (new-key type)]
-    (.then (.createMultipartUpload bucket key #js {:httpMetadata #js {:contentType type}})
+    (.then (.createMultipartUpload bucket key #js {:httpMetadata #js {:contentType type :cacheControl immutable}})
            (fn [^js upload]
              {:key key :upload-id (.-uploadId upload) :part-size part-size}))
     (js/Promise.resolve nil)))
@@ -69,7 +75,7 @@
   "A file of at most one part, in one request: the poster or an avatar."
   [^js bucket type ^js request]
   (if-some [key (new-key type)]
-    (.then (.put bucket key (.-body request) #js {:httpMetadata #js {:contentType type}})
+    (.then (.put bucket key (.-body request) #js {:httpMetadata #js {:contentType type :cacheControl immutable}})
            (fn [^js object] {:key key :bytes (.-size object)}))
     (js/Promise.resolve nil)))
 
@@ -98,7 +104,7 @@
                        (.set headers "etag" (.-httpEtag object))
                        (.set headers "accept-ranges" "bytes")
                        ;; a key is never reused for other bytes
-                       (.set headers "cache-control" "public, max-age=31536000, immutable")
+                       (.set headers "cache-control" immutable)
                        (.set headers "x-content-type-options" "nosniff")
                        (.set headers "content-security-policy" "default-src 'none'; sandbox")
                        (.set headers "access-control-allow-origin" "*")

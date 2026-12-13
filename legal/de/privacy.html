@@ -1,0 +1,125 @@
+<!doctype html>
+<!--
+  Vorlage: Datenschutzerklärung (DSGVO, TDDDG) für eine creajump-Seite in
+  Deutschland. Sie beschreibt, was der Code von creajump tut; wer ihn
+  ändert (etwa einen Newsletter-Dienst, Analyse oder eingebettete Inhalte
+  hinzufügt), ergänzt sie. Die Einrichtung (.claude/skills/setup) füllt die
+  {{…}}-Stellen aus und legt die Seite als public/privacy.html ab. Teile in
+  [[…]] gelten nur in dem Fall, der darin steht. Keine Rechtsberatung.
+-->
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Datenschutz · {{SITE_NAME}}</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <style>
+    body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #111; background: #fff; }
+    main { max-width: 680px; margin: 0 auto; padding: 24px 18px 64px; }
+    h1 { font-size: 26px; } h2 { font-size: 18px; margin-top: 28px; }
+    a { color: inherit; } .back { display: inline-block; margin-bottom: 8px; color: #555; text-decoration: none; }
+  </style>
+</head>
+<body>
+<main>
+  <a class="back" href="/">← {{SITE_NAME}}</a>
+  <h1>Datenschutzerklärung</h1>
+
+  <h2>Kurz gesagt</h2>
+  <p>
+    Diese Seite setzt keine Cookies, misst keine Besucher, zeigt keine Werbung und lädt keine Schriften
+    oder Skripte von Dritten. Personenbezogene Daten fallen nur an, wenn du kommentierst oder neue Videos
+    per E-Mail abonnierst, und beim Betrieb der Seite (Server-Protokolle).
+  </p>
+
+  <h2>Verantwortlich</h2>
+  <p>
+    {{FULL_NAME}}, {{STREET}}, {{POSTCODE}} {{CITY}}, {{COUNTRY}}<br>
+    E-Mail: <a href="mailto:{{EMAIL}}">{{EMAIL}}</a>
+  </p>
+
+  <h2>Hosting bei Cloudflare</h2>
+  <p>
+    Die Seite, ihre Videos und ihre Daten liegen bei Cloudflare, Inc., 101 Townsend St., San Francisco,
+    CA 94107, USA, die sie in unserem Auftrag verarbeitet (Auftragsverarbeitung nach Art. 28 DSGVO).
+    Cloudflare liefert die Seite aus einem Rechenzentrum in deiner Nähe aus. Daten können dabei in die USA
+    übermittelt werden; Cloudflare ist nach dem EU-US Data Privacy Framework zertifiziert
+    (Angemessenheitsbeschluss der EU-Kommission), zusätzlich gelten Standardvertragsklauseln.
+  </p>
+  <p>
+    Beim Aufruf verarbeitet Cloudflare technisch notwendige Angaben: deine IP-Adresse, Zeitpunkt, die
+    aufgerufene Adresse und die Kennung deines Browsers. Zur Fehlersuche und Sicherheit werden Protokolle
+    der Anfragen höchstens 7 Tage aufbewahrt. Rechtsgrundlage ist unser berechtigtes Interesse an einem
+    sicheren Betrieb (Art. 6 Abs. 1 lit. f DSGVO).
+  </p>
+
+  <h2>Aufrufe und Likes</h2>
+  <p>
+    Wie oft ein Video gesehen und geliked wurde, zählt die Seite nur als Zahl pro Video, ohne zu speichern,
+    wer es war. Damit du dasselbe Video nicht doppelt likest und Videos, die du schon gesehen hast, nicht
+    noch einmal kommen, merkt sich dein Browser das selbst (im lokalen Speicher deines Geräts, kein Cookie).
+    Diese Angaben verlassen dein Gerät nicht; du löschst sie über die Einstellungen deines Browsers. Das
+    Speichern ist für diese von dir genutzten Funktionen unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG).
+  </p>
+
+  <h2>Kommentare</h2>
+  <p>
+    Wenn du kommentierst, speichern wir den Namen, den du angibst (ein Spitzname genügt), deinen Text und
+    den Zeitpunkt. Kommentare sind öffentlich sichtbar. Deine IP-Adresse speichern wir nicht.
+  </p>
+  <p>
+    Um Spam, Beleidigungen und rechtswidrige Inhalte fernzuhalten, prüft ein KI-Modell (Llama Guard) über
+    Cloudflare Workers AI jeden Kommentar, bevor er erscheint; der Text wird dafür an Cloudflare übermittelt
+    und nicht zum Training verwendet. Kommentare mit Links erscheinen erst nach unserer Freigabe.
+    Rechtsgrundlage ist unser berechtigtes Interesse an einem sauberen und rechtmäßigen Kommentarbereich
+    (Art. 6 Abs. 1 lit. f DSGVO). Kommentare bleiben gespeichert, bis wir sie löschen oder du uns darum bittest.
+  </p>
+
+  <h2>Schutz vor Bots (Cloudflare Turnstile)</h2>
+  <p>
+    Erst wenn du das Formular für Kommentare oder das Abo öffnest, lädt die Seite Cloudflare Turnstile von
+    challenges.cloudflare.com. Turnstile prüft anhand deiner IP-Adresse und von Merkmalen deines Browsers,
+    ob ein Mensch das Formular absendet. Rechtsgrundlage ist unser berechtigtes Interesse am Schutz vor
+    automatisiertem Missbrauch (Art. 6 Abs. 1 lit. f DSGVO); der Zugriff auf dein Gerät ist dafür unbedingt
+    erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Mehr dazu:
+    <a href="https://www.cloudflare.com/turnstile-privacy-policy/">Turnstile-Datenschutzhinweise</a>.
+  </p>
+
+  <h2>Neue Videos per E-Mail</h2>
+  <p>
+    Wenn du abonnierst, speichern wir deine E-Mail-Adresse und schicken dir eine Bestätigungsmail
+    (versendet über Cloudflare Email Service). Erst wenn du den Link darin anklickst, bist du angemeldet;
+    wir speichern dazu die Zeitpunkte von Anmeldung und Bestätigung. Unbestätigte Anmeldungen löschen wir
+    nach 7 Tagen. Rechtsgrundlage ist deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO). Du kannst sie
+    jederzeit über den Abmeldelink in jeder E-Mail widerrufen; dann löschen wir deine Adresse.
+  </p>
+  [[<p>
+    Die E-Mails über neue Videos versenden wir mit {{NEWSLETTER_SERVICE}} ({{NEWSLETTER_COMPANY_ADDRESS}}),
+    der deine Adresse dafür in unserem Auftrag verarbeitet.
+  </p>]]
+
+  <h2>Videos verbundener Creator</h2>
+  <p>
+    Im Feed erscheinen auch Videos anderer Creator, mit denen diese Seite verbunden ist; sie sind mit Name
+    und Domain gekennzeichnet. Diese Videos und Bilder lädt dein Browser direkt von deren Website, die dabei
+    deine IP-Adresse erhält, und meldet ihr, wie oft ihre Videos hier gesehen wurden (nur Zahlen).
+    Rechtsgrundlage ist unser berechtigtes Interesse, dir Videos verbundener Creator zu zeigen
+    (Art. 6 Abs. 1 lit. f DSGVO). Für deren Seiten gilt deren eigene Datenschutzerklärung.
+  </p>
+
+  <h2>Deine Rechte</h2>
+  <p>
+    Du hast das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung
+    der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) und Widerspruch gegen Verarbeitungen, die auf
+    unserem berechtigten Interesse beruhen (Art. 21). Eine Einwilligung kannst du jederzeit für die Zukunft
+    widerrufen (Art. 7 Abs. 3). Schreib dafür an <a href="mailto:{{EMAIL}}">{{EMAIL}}</a>.
+  </p>
+  <p>
+    Du kannst dich bei einer Datenschutz-Aufsichtsbehörde beschweren, zum Beispiel bei der für uns
+    zuständigen: {{SUPERVISORY_AUTHORITY}}.
+  </p>
+
+  <p>Stand: {{DATE}}</p>
+</main>
+</body>
+</html>

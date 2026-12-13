@@ -1,0 +1,203 @@
+---
+name: setup
+description: Set up a creator's own creajump site in their Cloudflare account, from nothing to the first video on their domain. Use when the creator says "set up my site", on the first run in a fresh copy of this repo, or when site.json does not exist yet.
+---
+
+# Set up a creajump site
+
+You set up the creator's own video site in their own Cloudflare account. They own all
+of it: the domain, the account, the videos, the subscribers. Work through the steps in
+order. Do every step you can yourself; stop only for what only the creator can do
+(sign up, pay, sign in, their legal details), and then say exactly what to click.
+
+Keep the creator informed in short, plain sentences. No jargon without a one-line
+explanation. Say what it costs before anything that costs money.
+
+## 0. Tools
+
+Check, and install what is missing (ask before installing system packages):
+
+- Node.js 20 or later (`node -v`), git, ffmpeg (`ffmpeg -version`, for publishing videos)
+- Java 17 or later for the build: `npx cljf setup-java` installs one into a cache folder
+- `npm install`, then `npm test` and `npm run build`: both must pass before going on
+
+## 1. Ask the creator, in one message
+
+1. The site's name (shown on the site) and their handle (like `@ana.daily`)
+2. Which address: a new domain to buy (recommended: short, their name), a domain they
+   already own, or a subdomain of one they own (like `videos.example.com`)
+3. The country they live in (for the legal pages) and the site's language (English
+   or German; others can be added)
+4. Whether visitors should be able to subscribe by email. It needs Cloudflare's paid
+   Workers plan, 5 US$ a month; everything else runs on the free plan.
+
+## 2. Cloudflare account
+
+- No account yet: they sign up at https://dash.cloudflare.com/sign-up (free).
+- `npx wrangler login` opens the browser; they allow it.
+- R2 (the video storage) has to be switched on once in the dashboard: R2 Object
+  Storage → Purchase / Enable. It asks for a payment method even for the free tier
+  (10 GB storage and the reads of about a million views a month are free; leaving
+  R2 costs nothing, there are no download fees).
+- If they want email subscribing: Workers & Pages → Plans → Workers Paid (5 US$/month).
+
+## 3. Domain
+
+The domain has to be a zone in this Cloudflare account.
+
+- **New domain**: Dashboard → Domain Registration → Register Domains. Cloudflare sells
+  at cost (a .com is about 10 US$ a year). The creator searches, pays, done: it is a
+  zone in the account at once.
+- **A domain they own elsewhere** (also for a subdomain of it): Dashboard → Add a
+  domain → Free plan. Cloudflare copies the DNS records it finds. Go through the list
+  with the creator before switching: email (MX, SPF/TXT records) and any existing
+  website must be there, or they stop working. Then the creator changes the
+  nameservers at their current registrar to the two Cloudflare shows. It is active
+  when the dashboard says so (minutes to hours); check with
+  `dig NS <domain> +short`.
+
+Note the zone id (the domain's Overview page, right column, "Zone ID"): step 5 needs it.
+
+## 4. Storage and the first deploy
+
+```sh
+npx wrangler r2 bucket create creajump-media
+```
+
+Write `site.json` (see `bin/deploy.mjs` for the fields) with `worker` "creajump",
+`domains` [the domain], the rest empty for now, and deploy:
+
+```sh
+npm run deploy
+```
+
+The site answers at the domain now, still empty. If the creator runs more than one
+site in one account, each gets its own `worker` name and bucket (change
+`bucket_name` in a copy of the config only then).
+
+## 5. Media domain
+
+Videos are served straight from the bucket under `media.<domain>`: cheapest, cached,
+no Worker involved.
+
+```sh
+npx wrangler r2 bucket domain add creajump-media --domain media.<domain> --zone-id <zone id>
+```
+
+Set `"media": "https://media.<domain>"` in `site.json`.
+
+## 6. The admin key
+
+```sh
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Set it as a secret (`npx wrangler secret put ADMIN_TOKEN --name <worker>`, paste the
+key when asked, or pipe it in), and write `.site.env`:
+
+```
+SITE_URL=https://<domain>
+ADMIN_TOKEN=<the key>
+```
+
+`.site.env` is not committed. The creator's admin link is
+`https://<domain>/admin#key=<the key>`: they open it once on their phone and on their
+computer, the page keeps the key, and they bookmark `https://<domain>/admin`. Tell
+them to keep the key private: whoever has it can change the site.
+
+## 7. Spam protection for comments (Turnstile, free)
+
+The creator (or you, with their dashboard open): Dashboard → Turnstile → Add widget →
+name "creajump", hostname the domain, mode "Managed" → Create. It shows a site key and
+a secret key.
+
+- Site key → `"turnstileSiteKey"` in `site.json`
+- Secret key → `npx wrangler secret put TURNSTILE_SECRET --name <worker>`
+
+Without Turnstile, comments wait for the creator's approval instead of appearing at
+once.
+
+## 8. Email subscribing (only with Workers Paid)
+
+```sh
+npx wrangler email sending enable <domain>
+```
+
+It adds the mail records (SPF, DKIM) to the domain. Set `"mailFrom": "hello@<domain>"`
+(any name at the domain) in `site.json`. Without it, the site has no subscribe button.
+
+Cloudflare's mail is for transactional mail: the site sends only the confirmation.
+For telling subscribers about new videos the creator exports the list (admin page →
+Subscribers → CSV) to a newsletter service of their choice; name that service in the
+privacy policy (step 10).
+
+## 9. Deploy with all settings, then fill in the site
+
+```sh
+npm run deploy
+```
+
+Then set the site's settings through the admin API (or let the creator do it on the
+admin page):
+
+```sh
+source .site.env
+curl -s -X POST "$SITE_URL/admin/api/settings" -H "authorization: Bearer $ADMIN_TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"settings":{"name":"…","handle":"…","bio":"…","domain":"<domain>","language":"en"}}'
+```
+
+The profile picture: admin page → Settings → Picture.
+
+## 10. Legal pages
+
+The site needs a legal notice (imprint) and a privacy policy where the creator lives.
+The code is built so that nothing needs a consent banner (no cookies, no tracking).
+
+- **Germany / Austria / EU, German**: `legal/de/imprint.html`, `legal/de/privacy.html`.
+- **EU, English**: `legal/en/imprint.html`, `legal/en/privacy.html`.
+- **Elsewhere**: start from the English pages and adapt them to the country's rules
+  (what a site owner must publish, the privacy law that applies, its authority). Say
+  clearly that this is a draft, not legal advice, and what the creator should check.
+
+Ask the creator for what the pages need: full legal name, postal address (in Germany
+a real address where letters reach them; a business address service is an option if
+they do not want their home address public), contact email, VAT id or company register
+entry if they have one, and the newsletter service if they use one. Look up the data
+protection authority responsible for them.
+
+Fill in every `{{…}}`, keep the `[[…]]` parts that apply (without the brackets),
+delete the others, check nothing is left with `grep -n '{{\|\[\[' public/*.html`, and
+save them as `public/imprint.html` and `public/privacy.html`. Deploy again.
+
+If anything in this copy of the site was changed to collect or send more data, say it
+in the privacy policy too.
+
+## 11. Videos
+
+- One video: `node bin/publish.mjs <file> --caption "…"` (it converts the file for the
+  web with ffmpeg, makes a poster and uploads both).
+- The archive: the creator requests their data download (Instagram: Settings → Accounts
+  Center → Your information and permissions → Download your information → JSON, with
+  media; TikTok: Settings → Account → Download your data → JSON). When the zip arrives,
+  unzip it, run `node bin/import.mjs instagram|tiktok <folder> --dry-run`, show the
+  creator the list, then run it without `--dry-run`. It can be run again: it skips what
+  is there.
+
+## 12. Partners
+
+Explain the jump network in two sentences: creators who connect show each other's
+videos in their feeds, and each site sends back as many visitors as it gets. Ask
+whether they know a creator with a creajump site; connect on the admin page →
+Partners (the other side accepts on theirs).
+
+## 13. Done
+
+Commit `site.json` and `public/imprint.html`, `public/privacy.html` in the creator's
+copy (never `.site.env`). Then tell the creator, short:
+
+- their site address and the admin bookmark
+- how to publish ("tell me: publish this video")
+- that updates are "update the site"
+- what it costs them per month (domain per year; 0 US$ on the free plan, 5 US$ with
+  email subscribing; more only with very large audiences)

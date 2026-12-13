@@ -46,7 +46,9 @@
   {:site (-> (select-keys settings [:name :handle :bio :language :jump-after :comments-open])
              (assoc :domain domain
                     :avatar (media/url env (:avatar settings))
-                    :turnstile (http/secret env "TURNSTILE_SITE_KEY")))
+                    :turnstile (http/secret env "TURNSTILE_SITE_KEY")
+                    ;; without a way to send the confirmation, no form
+                    :subscribe (mail/ready? env)))
    :pieces (mapv #(piece-for-visitors env %) pieces)
    :partners (mapv #(assoc % :origin (partners/origin env (:domain %))) partners)})
 
