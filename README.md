@@ -23,7 +23,7 @@ own site.
 You need a computer with [Claude Code](https://claude.com/claude-code) and about an hour.
 
 1. Open a free Cloudflare account: https://dash.cloudflare.com/sign-up
-2. Get this repository: `git clone https://github.com/<org>/creajump && cd creajump`
+2. Get this repository: `git clone https://github.com/storrito/creajump && cd creajump`
 3. Start Claude Code in it and say: **"Set up my site"**
 
 Your Claude follows [the setup](.claude/skills/setup/SKILL.md): it registers or connects
