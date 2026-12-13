@@ -171,16 +171,17 @@
    its pieces and the partner the visitor came from, to each partner
    the views of its pieces seen here."
   []
-  (let [{:keys [views likes partner-views]} @!counts
+  (let [{:keys [views likes partner-views returned]} @!counts
         from (.getItem js/sessionStorage "creajump:from")
-        reported-from? (= "1" (.getItem js/sessionStorage "creajump:from-reported"))]
-    (when (or (seq views) (seq likes) (and from (not reported-from?)))
+        reported-from? (= "1" (.getItem js/sessionStorage "creajump:from-reported"))
+        arrived (or returned (when-not reported-from? from))]
+    (when (or (seq views) (seq likes) arrived)
       (net/beacon! "/api/visits" (cond-> {:views views :likes likes}
-                                   (and from (not reported-from?)) (assoc :from from)))
+                                   arrived (assoc :from arrived)))
       (when from (.setItem js/sessionStorage "creajump:from-reported" "1")))
     (doseq [[domain counted] partner-views]
       (net/beacon! (net/site-url (partner-origin domain) "/api/visits") {:via (own-domain) :views counted}))
-    (reset! !counts {:views {} :likes {} :partner-views {}})))
+    (reset! !counts {:views {} :likes {} :partner-views {} :returned nil})))
 
 (defn- current-from-scroll!
   []
@@ -211,6 +212,8 @@
 (defn- go-to-partner!
   [domain path]
   (when domain
+    ;; when the visitor comes back, that partner sent them back
+    (.setItem js/sessionStorage "creajump:left-to" domain)
     (flush-counts!)
     (set! (.-href js/location) (str (partner-origin domain) path (if (str/includes? path "?") "&" "?")
                                     "from=" (js/encodeURIComponent (or (own-domain) ""))))))
@@ -354,16 +357,27 @@
                              "ArrowRight" (act! [:back])
                              nil))))))
 
+(defn- returned!
+  "The visitor is back from a partner it jumped to (the back button or a
+   swipe back): that partner sent a visitor."
+  []
+  (when-let [domain (.getItem js/sessionStorage "creajump:left-to")]
+    (.removeItem js/sessionStorage "creajump:left-to")
+    (swap! !counts assoc :returned domain)))
+
 (defn- watch-leaving!
   []
   (.addEventListener js/document "visibilitychange"
                      (fn [] (when (= "hidden" (.-visibilityState js/document)) (flush-counts!))))
-  (.addEventListener js/window "pagehide" flush-counts!))
+  (.addEventListener js/window "pagehide" flush-counts!)
+  ;; a page the back button restores from the cache runs no code again
+  (.addEventListener js/window "pageshow" (fn [^js e] (when (.-persisted e) (returned!)))))
 
 (defn- arrival!
   "Where the visitor came from and what a mail link asks: kept for the
    session, taken out of the address."
   []
+  (returned!)
   (when-let [from (net/param "from")]
     (when (re-matches #"[a-z0-9.-]{3,253}" from)
       (.setItem js/sessionStorage "creajump:from" from)

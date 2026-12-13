@@ -43,6 +43,12 @@
       (is (= ["piece-0003" "piece-0001" "piece-0002"] (map :id (site/pieces (.-sql s))))))
     (testing "paging continues after a piece"
       (is (= ["piece-0001" "piece-0002"] (map :id (site/pieces (.-sql s) "piece-0003")))))
+    (testing "pieces of the same time page without a gap"
+      (let [t (fresh)]
+        (doseq [id ["same-0001" "same-0002" "same-0003"]]
+          (publish! t id :original-at "2021-01-01T00:00:00Z"))
+        (is (= ["same-0003" "same-0002" "same-0001"] (map :id (site/pieces (.-sql t)))))
+        (is (= ["same-0002" "same-0001"] (map :id (site/pieces (.-sql t) "same-0003"))))))
     (testing "a bad video is refused"
       (is (re-find #"width and height" (:error (execute! s {:command/type :piece/publish :video (dissoc video :width)}))))
       (is (re-find #"key its upload" (:error (execute! s {:command/type :piece/publish :video (assoc video :key "../etc")})))))
@@ -91,7 +97,8 @@
       (execute! s {:command/type :partner/offer :domain "b.example"})
       (is (= "offered" (:state (first (site/partners (.-sql s))))))
       (is (= [:partner/connected]
-             (map :event/type (:events (execute! s {:command/type :partner/receive-offer :domain "b.example" :name "B"}))))))
+             (map :event/type (:events (execute! s {:command/type :partner/receive-offer :domain "b.example" :name "B"})))))
+      (is (= {:state "connected" :name "B"} (select-keys (first (site/partners (.-sql s))) [:state :name]))))
     (let [s (fresh)]
       (execute! s {:command/type :partner/receive-offer :domain "c.example" :name "C"})
       (is (= "received" (:state (first (site/partners (.-sql s) "received")))))

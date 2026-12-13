@@ -26,7 +26,7 @@
 (def version
   "A new UUID whenever `tables` or `project` change: a site built under
    another version derives its read model again at its first use."
-  "6f0b8f43-2f6e-4c55-9a59-2b1d6a1f3a70")
+  "3c1d9a5e-8b07-4e43-9f5c-7d2e61a0b4c8")
 
 (def tables
   {"settings" "create table if not exists settings (key text primary key, value text not null)"
@@ -213,7 +213,8 @@
       (not (text/domain? domain)) (refuse "A partner is named by its domain, like example.com.")
       (nil? found) {:events [(cond-> {:event/type :partner/offer-received :domain domain}
                                (text/short-text? name) (assoc :name name))]}
-      (= "offered" (:state found)) {:events [{:event/type :partner/connected :domain domain}]}
+      (= "offered" (:state found)) {:events [(cond-> {:event/type :partner/connected :domain domain}
+                                               (text/short-text? name) (assoc :name name))]}
       ;; a declined site may ask again; the creator decides again
       (= "declined" (:state found)) {:events [(cond-> {:event/type :partner/offer-received :domain domain}
                                                 (text/short-text? name) (assoc :name name))]}
@@ -299,7 +300,7 @@
 
     :partner/offered [["insert into partners (domain, state, at) values (?, 'offered', ?) on conflict (domain) do update set state = 'offered', at = excluded.at" (:domain event) (at event)]]
     :partner/offer-received [["insert into partners (domain, state, name, at) values (?, 'received', ?, ?) on conflict (domain) do update set state = 'received', name = excluded.name, at = excluded.at" (:domain event) (:name event) (at event)]]
-    :partner/connected [["update partners set state = 'connected', at = ? where domain = ?" (at event) (:domain event)]]
+    :partner/connected [["update partners set state = 'connected', name = coalesce(?, name), at = ? where domain = ?" (:name event) (at event) (:domain event)]]
     :partner/declined [["update partners set state = 'declined', at = ? where domain = ?" (at event) (:domain event)]]
     :partner/removed [["delete from partners where domain = ?" (:domain event)]]))
 
@@ -324,16 +325,18 @@
 
 (defn pieces
   "The site's pieces, newest first (by when they were first posted, so
-   an imported archive keeps its order), up to `page-size` after the
-   piece `after`."
+   an imported archive keeps its order; the later stored first among
+   equal times), up to `page-size` after the piece `after`."
   ([db] (pieces db nil))
   ([db after]
-   (let [order "coalesce(original_at, published_at)"
+   (let [order "coalesce(original_at, published_at), rowid"
          rows (if after
-                (select db (str "select * from pieces where removed = 0 and " order
-                                " < (select " order " from pieces where id = ?) order by " order " desc limit ?")
+                (select db (str "select * from pieces where removed = 0 and (" order
+                                ") < (select " order " from pieces where id = ?)"
+                                " order by coalesce(original_at, published_at) desc, rowid desc limit ?")
                         after page-size)
-                (select db (str "select * from pieces where removed = 0 order by " order " desc limit ?") page-size))]
+                (select db (str "select * from pieces where removed = 0 order by coalesce(original_at, published_at) desc, rowid desc limit ?")
+                        page-size))]
      (mapv piece-of rows))))
 
 (defn piece-by-id
