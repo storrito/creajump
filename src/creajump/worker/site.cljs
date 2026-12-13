@@ -225,6 +225,10 @@
   {:piece (site/piece-by-id (sql ctx) piece-id)
    :settings (site/settings-of (sql ctx))})
 
+(defn known
+  [^js ctx {:keys [piece-id]}]
+  {:known (site/known? (sql ctx) piece-id)})
+
 (defn partners
   [^js ctx _]
   {:settings (site/settings-of (sql ctx))
@@ -243,6 +247,7 @@
    "count" count!
    "overview" overview
    "piece" piece
+   "known" known
    "partners" partners})
 
 (defn call

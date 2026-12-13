@@ -8,6 +8,7 @@
      POST   uploads                         {type} starts a large upload: key, upload-id, part-size
      PUT    uploads/part?key=&upload=&n=    part n (from 1) of it; its etag
      POST   uploads/complete                {key, upload-id, parts: [{part, etag}]}
+     GET    pieces/<id>                     {id, known}: whether the site ever had it (imports skip it)
      POST   pieces                          {video: {key, type, width, height, duration, bytes}, poster: {key}, caption, original-at, source, id}
      POST   pieces/<id>                     {caption}
      DELETE pieces/<id>                     takes the piece and its files down
@@ -197,6 +198,11 @@
                            (= "complete" (second segments)) (complete-upload request env)
                            :else (http/fail 404 "There is no such address."))
       ["PUT" "uploads"] (put-part request env url)
+      ["GET" "pieces"] (let [piece-id (second segments)]
+                         (if (text/id? piece-id)
+                           (.then (stub/ask env "known" {:piece-id piece-id})
+                                  (fn [{:keys [known]}] (http/json 200 {:id piece-id :known known})))
+                           (http/fail 404 "There is no such address.")))
       ["POST" "pieces"] (if (= 1 (count segments)) (publish request env) (change-piece request env (second segments)))
       ["DELETE" "pieces"] (remove-piece env ctx (second segments))
       ["GET" "comments"] (.then (stub/ask env "adminComments" {}) (fn [rows] (http/json 200 {:comments rows})))

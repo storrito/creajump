@@ -344,6 +344,12 @@
   (when-let [row (first (select db "select * from pieces where id = ? and removed = 0" id))]
     (piece-of row)))
 
+(defn known?
+  "Whether the site ever had the piece `id`, taken down or not: an
+   import that runs again skips it."
+  [db id]
+  (some? (first (select db "select id from pieces where id = ?" id))))
+
 (defn comment-counts
   "Visible comments per piece id."
   [db]

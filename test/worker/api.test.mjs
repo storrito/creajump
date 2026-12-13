@@ -58,6 +58,12 @@ describe('pieces', () => {
     expect(overview.body.pieces.find((x) => x.id === p.id)).toBeUndefined();
     await new Promise((r) => setTimeout(r, 50));
     expect((await request(`/${p.video}`)).status).toBe(404);
+    expect((await admin.get(`pieces/${p.id}`)).body).toEqual({ id: p.id, known: true });
+  });
+
+  it('an import asks whether the site ever had a piece', async () => {
+    expect((await admin.get('pieces/ig-0123456789abcdef')).body).toEqual({ id: 'ig-0123456789abcdef', known: false });
+    expect((await admin.get('pieces/x')).status).toBe(404);
   });
 
   it('a link to one piece carries its preview tags', async () => {
