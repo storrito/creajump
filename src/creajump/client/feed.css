@@ -12,7 +12,13 @@ a { color: inherit; }
 .feed::-webkit-scrollbar { display: none; }
 .slot { position: relative; height: 100dvh; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; background: #000; }
 .media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000 center / cover no-repeat; }
-@media (min-aspect-ratio: 3/4) { .media { object-fit: contain; } }
+/* A screen wider than a phone: the video column is exactly 9:16 with the
+   caption inside the video, as on a phone, and the buttons get their own
+   strip to its right, as on TikTok's website. */
+@media (min-aspect-ratio: 3/4) {
+  .feed { max-width: min(100vw, calc(100dvh * 9 / 16 + 80px)); }
+  .media { object-fit: contain; right: 80px; width: auto; }
+}
 
 .caption { position: absolute; left: 14px; right: 84px; bottom: calc(18px + env(safe-area-inset-bottom));
            text-shadow: 0 1px 3px rgba(0,0,0,.6); pointer-events: none; }
@@ -42,6 +48,11 @@ a { color: inherit; }
          display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,.55); border-radius: 999px; padding: 6px 12px; font-size: 13px; }
 .sound .icon { width: 18px; height: 18px; filter: none; }
 .paused { position: absolute; inset: 0; display: grid; place-items: center; font-size: 48px; opacity: .7; pointer-events: none; }
+@media (min-aspect-ratio: 3/4) {
+  .caption { right: 94px; }
+  .sound { left: calc(50% - 40px); }
+  .paused { right: 80px; }
+}
 .hint { position: absolute; top: 50%; right: 0; transform: translateY(-50%); writing-mode: vertical-rl;
         font-size: 11px; opacity: .6; padding: 6px 2px; pointer-events: none; }
 /* The swipes as buttons for a mouse (up and down as in nchat's review feed):
@@ -56,7 +67,7 @@ a { color: inherit; }
 .nav .icon { width: 24px; height: 24px; filter: none; }
 @media (min-width: 700px), (pointer: fine) { .nav { display: grid; } }
 @media (min-width: 700px) and (min-aspect-ratio: 1/1) {
-  .nav { top: 50%; right: auto; left: calc(50% + min(50vw, 100dvh * 9 / 32 + 60px) + 24px); gap: 6px;
+  .nav { top: 50%; right: auto; left: calc(50% + min(50vw, 100dvh * 9 / 32 + 40px) + 24px); gap: 6px;
          grid-template-columns: auto 48px auto; grid-template-rows: 48px auto 48px;
          grid-template-areas: ". up ." "left . right" ". down ."; }
   .nav-up { grid-area: up; } .nav-down { grid-area: down; } .nav-left { grid-area: left; } .nav-right { grid-area: right; }
@@ -69,6 +80,7 @@ a { color: inherit; }
 
 .end { display: grid; place-items: center; }
 .end-text { text-align: center; display: grid; justify-items: center; gap: 8px; }
+@media (min-aspect-ratio: 3/4) { .end { padding-right: 80px; } }
 
 .loading, .message { margin: auto; opacity: .7; }
 .loading::after { content: ""; display: block; width: 28px; height: 28px; border-radius: 50%;
