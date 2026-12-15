@@ -12,8 +12,8 @@
 
 (defn human?
   "A promise of whether Turnstile vouches for the visitor's token. Not
-   set up (no TURNSTILE_SECRET): nil, which the caller treats as
-   unchecked."
+   set up (no TURNSTILE_SECRET) or not reachable: nil, which the caller
+   treats as unchecked."
   [^js env token ip]
   (if-some [secret (http/secret env "TURNSTILE_SECRET")]
     (if-not (and (string? token) (< 0 (count token) 2049))
@@ -24,7 +24,7 @@
                                                                          ip (assoc :remoteip ip))))})
           (.then (fn [^js response] (.json response)))
           (.then (fn [^js answer] (true? (.-success answer))))
-          (.catch (fn [_] false))))
+          (.catch (fn [_] nil))))
     (js/Promise.resolve nil)))
 
 (def model

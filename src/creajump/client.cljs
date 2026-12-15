@@ -253,24 +253,32 @@
   []
   (when (.-turnstile js/window) (.reset (.-turnstile js/window))))
 
+(defn- send-comment!
+  [piece-id name draft token]
+  (swap! !state assoc :posting? true :notice nil)
+  (.then (net/post-json (str "/api/pieces/" piece-id "/comments")
+                        {:name name :body draft :turnstile token})
+         (fn [{:keys [ok body]}]
+           (reset-turnstile!)
+           (swap! !state assoc :posting? false)
+           (cond
+             (and ok (= "visible" (:status body)))
+             (swap! !state (fn [s] (-> s (assoc :draft "")
+                                       (update-in [:comments :list] conj body)
+                                       (update :pieces (fn [ps] (mapv #(if (= piece-id (:id %)) (update % :comments inc) %) ps))))))
+             ok (swap! !state assoc :draft "" :notice (if (= "held" (:status body)) :held :hidden))
+             :else (swap! !state assoc :notice (or (:error body) :failed))))))
+
 (defn- post-comment!
+  "Sends the comment, but not before Turnstile has vouched for the
+   visitor: without its token the site would hide the comment as a bot's."
   []
-  (let [{:keys [comments name draft]} @!state
-        piece-id (:piece-id comments)]
+  (let [{:keys [comments name draft site]} @!state
+        token (turnstile-token)]
     (net/store! "creajump:name" name)
-    (swap! !state assoc :posting? true :notice nil)
-    (.then (net/post-json (str "/api/pieces/" piece-id "/comments")
-                          {:name name :body draft :turnstile (turnstile-token)})
-           (fn [{:keys [ok body]}]
-             (reset-turnstile!)
-             (swap! !state assoc :posting? false)
-             (cond
-               (and ok (= "visible" (:status body)))
-               (swap! !state (fn [s] (-> s (assoc :draft "")
-                                         (update-in [:comments :list] conj body)
-                                         (update :pieces (fn [ps] (mapv #(if (= piece-id (:id %)) (update % :comments inc) %) ps))))))
-               ok (swap! !state assoc :draft "" :notice (if (= "held" (:status body)) :held :hidden))
-               :else (swap! !state assoc :notice (or (:error body) :failed)))))))
+    (if (and (:turnstile site) (empty? token))
+      (swap! !state assoc :notice :verify)
+      (send-comment! (:piece-id comments) name draft token))))
 
 (defn- like!
   [kind id domain]
