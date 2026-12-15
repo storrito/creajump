@@ -311,7 +311,9 @@
     :install (follow/install! !state)
     :share (share! (first args))
     :partner (go-to-partner! (first args) (or (second args) "/"))
-    :jump (go-to-partner! (jump-target) "/")
+    :jump (if-some [domain (jump-target)]
+            (go-to-partner! domain "/")
+            (act! [:toast :no-partners]))
     :back (go-back!)
     :next (scroll-to! (inc (:current @!state)))
     :previous (scroll-to! (max 0 (dec (:current @!state))))
@@ -347,8 +349,8 @@
                            (case (.-key e)
                              "ArrowDown" (do (.preventDefault e) (act! [:next]))
                              "ArrowUp" (do (.preventDefault e) (act! [:previous]))
-                             "ArrowLeft" (act! [:jump])
-                             "ArrowRight" (act! [:back])
+                             "ArrowRight" (act! [:jump])
+                             "ArrowLeft" (act! [:back])
                              nil))))))
 
 (defn- returned!

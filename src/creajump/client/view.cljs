@@ -15,6 +15,8 @@
    :share [:path {:d "M14 4l7 7-7 7v-4c-5 0-8.5 1.5-11 5 1-5 4-10 11-11V4z"}]
    :plus [:path {:d "M12 5v14M5 12h14" :stroke "currentColor" :stroke-width "2.5" :fill "none" :stroke-linecap "round"}]
    :up [:path {:d "M6 15l6-6 6 6" :stroke "currentColor" :stroke-width "2.4" :fill "none" :stroke-linecap "round" :stroke-linejoin "round"}]
+   :left [:path {:d "M15 6l-6 6 6 6" :stroke "currentColor" :stroke-width "2.4" :fill "none" :stroke-linecap "round" :stroke-linejoin "round"}]
+   :right [:path {:d "M9 6l6 6-6 6" :stroke "currentColor" :stroke-width "2.4" :fill "none" :stroke-linecap "round" :stroke-linejoin "round"}]
    :down [:path {:d "M6 9l6 6 6-6" :stroke "currentColor" :stroke-width "2.4" :fill "none" :stroke-linecap "round" :stroke-linejoin "round"}]
    :sound [:path {:d "M4 9h4l5-4v14l-5-4H4zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" :stroke "currentColor" :stroke-width "2" :fill "none"}]})
 
@@ -230,16 +232,24 @@
         :follow (follow-sheet state)
         nil)]]))
 
+(defn- nav-button
+  [kind action label disabled?]
+  [:button.nav-button {:replicant/key (name kind) :class (str "nav-" (name kind)) :on {:click [action]}
+                       :disabled disabled? :aria-label label :title label}
+   (icon kind)])
+
 (defn- nav
-  "Up and down buttons, shown where there is a mouse: scrolling one video
-   at a time is not obvious on a desktop (the same buttons as nchat's
-   review feed)."
-  [{:keys [current shown language]}]
+  "The buttons a swipe stands for, shown where there is a mouse: up and
+   down move through the videos (as in nchat's review feed), right jumps
+   to a partner, left goes back to the site the visitor came from."
+  [{:keys [current shown language partners from]}]
   (let [t #(words/t language %)
         i (or current 0)]
     [:nav.nav {:replicant/key "nav" :aria-label (t :nav)}
-     [:button.nav-button {:on {:click [:previous]} :disabled (<= i 0) :aria-label (t :previous)} (icon :up)]
-     [:button.nav-button {:on {:click [:next]} :disabled (>= i (count shown)) :aria-label (t :next)} (icon :down)]]))
+     (nav-button :up :previous (t :previous) (<= i 0))
+     (nav-button :down :next (t :next) (>= i (count shown)))
+     (when from (nav-button :left :back (str (t :back-to) " " from) false))
+     (when (seq partners) (nav-button :right :jump (t :next-creator) false))]))
 
 (defn page
   "The page; `shown` is what each visible slot shows, from

@@ -44,18 +44,22 @@ a { color: inherit; }
 .paused { position: absolute; inset: 0; display: grid; place-items: center; font-size: 48px; opacity: .7; pointer-events: none; }
 .hint { position: absolute; top: 50%; right: 0; transform: translateY(-50%); writing-mode: vertical-rl;
         font-size: 11px; opacity: .6; padding: 6px 2px; pointer-events: none; }
-/* Up and down for a mouse, as in nchat's review feed: beside the feed when
-   the window has room, else at its right edge. */
+/* The swipes as buttons for a mouse (up and down as in nchat's review feed):
+   a cross beside the feed when the window has room, else a column at its
+   right edge. A side that leads nowhere has no button. */
 .nav { position: fixed; z-index: 5; right: 16px; top: 38%; transform: translateY(-50%);
-       display: none; flex-direction: column; gap: 14px; }
+       display: none; grid-template-columns: 48px; gap: 14px; }
 .nav-button { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: rgba(0,0,0,.5);
               box-shadow: 0 0 0 1px rgba(255,255,255,.4), 0 2px 10px rgba(0,0,0,.35); transition: background 120ms ease, opacity 120ms ease; }
 .nav-button:hover:not(:disabled) { background: rgba(0,0,0,.72); }
 .nav-button:disabled { opacity: .3; cursor: default; }
 .nav .icon { width: 24px; height: 24px; filter: none; }
-@media (min-width: 700px), (pointer: fine) { .nav { display: flex; } }
+@media (min-width: 700px), (pointer: fine) { .nav { display: grid; } }
 @media (min-width: 700px) and (min-aspect-ratio: 1/1) {
-  .nav { top: 50%; right: auto; left: calc(50% + min(50vw, 100dvh * 9 / 32 + 60px) + 24px); }
+  .nav { top: 50%; right: auto; left: calc(50% + min(50vw, 100dvh * 9 / 32 + 60px) + 24px); gap: 6px;
+         grid-template-columns: auto 48px auto; grid-template-rows: 48px auto 48px;
+         grid-template-areas: ". up ." "left . right" ". down ."; }
+  .nav-up { grid-area: up; } .nav-down { grid-area: down; } .nav-left { grid-area: left; } .nav-right { grid-area: right; }
 }
 .back { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 10px; z-index: 5; font-size: 13px;
         background: rgba(0,0,0,.55); border-radius: 999px; padding: 6px 12px; }
