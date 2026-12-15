@@ -217,6 +217,7 @@
   []
   (let [{:keys [current more? end-jump] :as state} @!state]
     (when (and end-jump (not more?) (= current (count (visible state))))
+      (swap! !state assoc :arrived? false)
       (js/setTimeout (fn []
                        (when (= current (:current @!state))
                          (go-to-partner! end-jump "/")))
