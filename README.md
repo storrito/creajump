@@ -1,94 +1,111 @@
 # creajump
 
-**Your videos, on your own domain.** A TikTok-like feed that you own: your domain, your
-Cloudflare account, your videos, your followers. No platform can ban you from your
-own site.
+Your videos on your own domain. A feed that works like TikTok's, except the site belongs
+to you and nobody can ban you from it.
 
-- Visitors swipe up and down through your videos, like and comment with just a name.
-  One tap on Follow, and every new video comes as a notification from their browser:
-  no account, no email, no app, no cookies, no tracking. The site sends the
-  notifications itself, with no push service to pay.
-- **The jump network**: connect with other creators, and your feeds show each other's
-  videos. A visitor swipes sideways to jump to the other creator's site and back. Each
-  site sends back as many visitors as it gets.
-- Bring your archive: import your Instagram or TikTok data download, in its original
-  order and with the original dates.
-- Comments appear at once; spam and abuse are filtered by Turnstile and an AI check in
-  your own account. Visitors can report, you decide.
-- Legal pages for your country, written by your Claude from templates (EU/German base
-  included). Built so no consent banner is needed.
+## Why
 
-## Start
+If you make videos for a living, your income depends on an app that can switch you off.
+At their size the platforms moderate mostly by machine, and a machine doesn't know who
+you are or what you meant. It matches a pattern and acts. An appeal takes days, if
+anyone answers it.
+
+Big accounts aren't safe either. In January 2026 Dylan Page, "News Daddy", one of the
+largest news creators on TikTok, said he was stepping away from the app after it had
+tried to ban his account for good, for reasons he still didn't know
+([Digiday](https://digiday.com/media/tiktok-moderation-has-pushed-some-news-creators-to-the-limit),
+[IBTimes](https://www.ibtimes.co.uk/why-news-daddy-dylan-page-leaving-tiktok-war-platform-that-should-ally-1768509)).
+If it can happen to him, it can happen to anyone.
+
+A website of your own fixes the part that hurts most. Your domain points where you say.
+Your videos sit in storage you pay for. Your followers follow your site, not an account
+inside someone else's app. If Instagram or TikTok drops you tomorrow, the site and the
+people who follow it are still there the day after.
+
+So why doesn't every creator have one? Until recently it meant hiring a developer or
+learning far too much: hosting, video encoding, spam, push notifications, privacy law,
+a legal notice. creajump puts all of it in one repository that Claude Code can read and
+set up for you, in your own Cloudflare account. You answer a few questions and do the
+few things only you can do, like adding a card. Claude does the rest.
+
+## The open web, no gatekeepers
+
+There is no creajump server. Each site runs in its creator's own Cloudflare account and
+talks to other creators' sites directly, over plain HTTP, one domain to another. We
+publish the code under the MIT license, and that is our whole part in it. We couldn't
+cut anyone off if we wanted to.
+
+You do need a host, and here it is Cloudflare. That's a dependency and we won't pretend
+otherwise. But a host isn't an editor. Cloudflare doesn't rank your videos or decide
+who gets to see them.
+
+## Visitors need no account
+
+Visitors swipe up and down through your videos, like them and comment with just a name.
+A tap on Follow asks the browser for permission, and from then on every new video
+arrives as a notification. There's no login and no app to install. The site sets
+no cookies and loads nothing from ad or tracking companies, so it needs no consent
+banner.
+
+## How people find you
+
+A site of your own doesn't come with an algorithm that shows you to strangers. That is
+the real price of leaving the platforms, and the jump network is how we try to pay it.
+
+You connect with other creators who run creajump. After a few of your videos, six
+unless you pick another number, your feed shows one of theirs. A visitor swipes
+sideways to jump to that creator's site and swipes back to return. Each site sends
+visitors to its partners in proportion to what they send back, so a big creator who
+connects with a small one doesn't just give traffic away.
+
+## Bring your archive
+
+Request your data download from Instagram or TikTok, and creajump imports your videos
+with their original dates, in their original order. Do it before you need it.
+
+## Get started
 
 You need a computer with [Claude Code](https://claude.com/claude-code) and about an hour.
 
-1. Open a free Cloudflare account: https://dash.cloudflare.com/sign-up
-2. Get this repository: `git clone https://github.com/storrito/creajump && cd creajump`
-3. Start Claude Code in it and say: **"Set up my site"**
+1. Open a free Cloudflare account at https://dash.cloudflare.com/sign-up. Add a card
+   and switch on R2, the video storage. R2 asks for a card even on its free tier.
+2. `git clone https://github.com/storrito/creajump && cd creajump`
+3. Start Claude Code in that folder and say "Set up my site".
 
-Your Claude follows [the setup](.claude/skills/setup/SKILL.md): it registers or connects
-your domain, creates the storage, deploys, sets up spam protection and notifications, writes
-your legal pages with you and publishes your first videos. It asks you only for what
-only you can do: signing in, paying, your legal details.
+Claude goes through [the setup](.claude/skills/setup/SKILL.md) with you. It sets up an
+address, your own domain or a free workers.dev one to start with, then storage, spam
+protection, notifications, your legal pages and your first video. It stops only for what
+you have to do yourself, like paying or signing in.
 
-Afterwards, tell it "publish this video", "move my TikTok videos over" or "update the
+After that you tell it "publish this video", "move my TikTok videos over" or "update the
 site".
 
 ## What it costs
 
-You pay Cloudflare directly; this project is free (MIT).
+The software is free. You pay Cloudflare directly, if anything.
 
-- **Domain**: at cost at Cloudflare's registrar, about 10 US$ a year for a .com.
-- **Up to roughly a million views a month**: 0 US$ on Cloudflare's free plan. Pages are
-  static files (free and unlimited), videos come from R2 with no download fees, and the
-  Worker runs only a few times per visit. Notifications to followers cost nothing
-  extra: one small request per follower and video.
-- **Much larger audiences**: the Workers Paid plan (5 US$ a month), then a few dollars
-  per further ten million views, mostly R2 reads and Worker requests.
+- A .com costs about 10 US$ a year at Cloudflare's registrar. You can start without one.
+- Up to roughly a million views a month, Cloudflare's free plan covers it.
+- Past that, the Workers Paid plan is 5 US$ a month plus a few dollars per ten million
+  views.
 
-These are estimates from Cloudflare's list prices (December 2026); your dashboard shows
+These are estimates from Cloudflare's price list in December 2026. Your dashboard shows
 the real numbers.
 
-## How the jump network works
+## Who makes it
 
-Every site publishes a card at `/.well-known/creajump.json`:
+We're the small team behind [Storrito](https://storrito.com) and
+[storrito.ai](https://storrito.ai), which help creators make and post videos for
+Instagram and TikTok. We don't think you should leave those apps. We think you shouldn't
+depend on them alone. Every feed has a small "storrito" link under its buttons, which is
+how people find this project. You're free to remove it.
 
-```json
-{"creajump": 1, "domain": "ana.example", "name": "Ana", "handle": "ana.daily",
- "avatar": "https://media.ana.example/media/….jpg", "feed": "/api/feed",
- "language": "en", "partners": ["ben.example"]}
-```
+## For developers and for Claude
 
-Two sites are connected when each lists the other. To ask, a site adds the other to its
-card and calls `POST https://<other>/api/partners/notify {"from": "<own domain>"}`; the
-other site reads the card and shows the offer to its creator. Removing a partner works
-the same way. There is no central server: we could not cut anyone off if we wanted to.
-
-A feed shows a partner's video after every N of its own (the creator picks N, default 6),
-choosing partners in proportion to the visitors each one sent. Views of a partner's
-videos are reported to the partner (`POST /api/visits`, numbers only).
-
-## Develop
-
-ClojureScript with [Clojurific](https://github.com/WhimsicalCode/clojurific),
-[Replicant](https://replicant.fun) and
-[worker-event-sourcing](https://github.com/maxweber/worker-event-sourcing), on
-Cloudflare Workers, Durable Objects (SQLite), R2, Workers AI and Turnstile; Web Push
-(RFC 8291, RFC 8292) without a push provider.
-Node 20+ and Java 17+ (`npx cljf setup-java`).
-
-```sh
-npm install
-npm test           # the domain, under Node
-npm run test:bin   # the publish and import scripts
-npm run check      # build, then the Worker's API inside workerd
-npm run dev        # http://127.0.0.1:8787
-```
-
-[CLAUDE.md](CLAUDE.md) explains the layout; [docs/events.md](docs/events.md) lists every
-event a site records.
+[docs/technical.md](docs/technical.md) has the technical side: how sites find and
+connect to each other, the stack, the tests. [CLAUDE.md](CLAUDE.md) is what Claude Code
+reads first, and [docs/events.md](docs/events.md) lists every event a site records.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The small "storrito" link on the feed is how people find
-this project; you may remove it.
+MIT, see [LICENSE](LICENSE).

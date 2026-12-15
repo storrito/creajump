@@ -6,6 +6,9 @@ like and comment with just a name, and follow to get a browser notification of e
 new video (no account, no email). Creators who
 connect with each other show each other's videos in their feeds (the jump network).
 
+How it works underneath (the site, the jump network, the free plan's limits, the
+stack): `docs/technical.md`.
+
 You are most likely the Claude of a creator who wants their own site. The creator may
 not be technical: do the work, explain in plain words, ask only what only they can
 decide or do (paying, signing in, their legal details).
