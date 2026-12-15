@@ -3,6 +3,27 @@
 Your videos on your own domain. A feed that works like TikTok's, except the site belongs
 to you and nobody can ban you from it.
 
+## Get your own site
+
+1. Open a free Cloudflare account at https://dash.cloudflare.com/sign-up. Add a card
+   and switch on R2, the video storage. R2 asks for a card even on its free tier.
+2. Give your coding agent this prompt, in Claude Code, Codex or any other agent that
+   can run commands on your computer:
+
+```
+Set up my own video site with creajump: https://github.com/storrito/creajump
+Clone it, read its CLAUDE.md and follow the setup step by step.
+```
+
+That's it. Plan about an hour. The agent goes through
+[the setup](.claude/skills/setup/SKILL.md) with you. It sets up an address, your own
+domain or a free workers.dev one to start with, then storage, spam protection,
+notifications, your legal pages and your first video. It stops only for what you have to
+do yourself, like paying or signing in.
+
+After that you tell it "publish this video", "move my TikTok videos over" or "update the
+site".
+
 ## Why
 
 If you make videos for a living, your income depends on an app that can switch you off.
@@ -24,9 +45,10 @@ people who follow it are still there the day after.
 
 So why doesn't every creator have one? Until recently it meant hiring a developer or
 learning far too much: hosting, video encoding, spam, push notifications, privacy law,
-a legal notice. creajump puts all of it in one repository that Claude Code can read and
-set up for you, in your own Cloudflare account. You answer a few questions and do the
-few things only you can do, like adding a card. Claude does the rest.
+a legal notice. creajump puts all of it in one repository that a coding agent like
+Claude Code or Codex can read and set up for you, in your own Cloudflare account. You
+answer a few questions and do the few things only you can do, like adding a card. The
+agent does the rest.
 
 ## The open web, no gatekeepers
 
@@ -63,23 +85,6 @@ connects with a small one doesn't just give traffic away.
 Request your data download from Instagram or TikTok, and creajump imports your videos
 with their original dates, in their original order. Do it before you need it.
 
-## Get started
-
-You need a computer with [Claude Code](https://claude.com/claude-code) and about an hour.
-
-1. Open a free Cloudflare account at https://dash.cloudflare.com/sign-up. Add a card
-   and switch on R2, the video storage. R2 asks for a card even on its free tier.
-2. `git clone https://github.com/storrito/creajump && cd creajump`
-3. Start Claude Code in that folder and say "Set up my site".
-
-Claude goes through [the setup](.claude/skills/setup/SKILL.md) with you. It sets up an
-address, your own domain or a free workers.dev one to start with, then storage, spam
-protection, notifications, your legal pages and your first video. It stops only for what
-you have to do yourself, like paying or signing in.
-
-After that you tell it "publish this video", "move my TikTok videos over" or "update the
-site".
-
 ## What it costs
 
 The software is free. You pay Cloudflare directly, if anything.
@@ -100,11 +105,12 @@ Instagram and TikTok. We don't think you should leave those apps. We think you s
 depend on them alone. Every feed has a small "storrito" link under its buttons, which is
 how people find this project. You're free to remove it.
 
-## For developers and for Claude
+## For developers and coding agents
 
 [docs/technical.md](docs/technical.md) has the technical side: how sites find and
-connect to each other, the stack, the tests. [CLAUDE.md](CLAUDE.md) is what Claude Code
-reads first, and [docs/events.md](docs/events.md) lists every event a site records.
+connect to each other, the stack, the tests. [CLAUDE.md](CLAUDE.md) is what a coding
+agent reads first ([AGENTS.md](AGENTS.md) points Codex and others there), and
+[docs/events.md](docs/events.md) lists every event a site records.
 
 ## License
 
