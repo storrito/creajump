@@ -5,6 +5,10 @@
   "name": "creajump",
   "main": "dist/worker/creajump.js",
   "compatibility_date": "2026-10-01",
+  // A partner's site is fetched like any visitor would (its card, the
+  // notices): without this, two sites of one account or zone, such as two
+  // workers.dev sites, cannot reach each other (error 1042).
+  "compatibility_flags": ["global_fetch_strictly_public"],
   "workers_dev": true,
   "observability": { "enabled": true },
   // The pages, scripts and legal texts are files served before the
