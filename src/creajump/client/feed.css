@@ -1,12 +1,15 @@
 /* The feed page: black, full screen, one piece per screen. System fonts:
-   nothing is loaded from elsewhere. */
+   nothing is loaded from elsewhere. --accent is the site's accent colour
+   (setting accent), on a partner's slot the partner's. Sides are logical
+   (inline-start/end), so Arabic and Urdu mirror the caption and the
+   buttons; the swipes and the nav cross keep their directions. */
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #000; color: #fff; overscroll-behavior: none; }
 body { font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 a { color: inherit; }
 
-.app { position: fixed; inset: 0; display: flex; justify-content: center; }
+.app { --accent: #ff2d55; position: fixed; inset: 0; display: flex; justify-content: center; }
 .feed { width: 100%; max-width: min(100vw, calc(100dvh * 9 / 16 + 120px)); height: 100dvh;
         overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none; }
 .feed::-webkit-scrollbar { display: none; }
@@ -19,26 +22,26 @@ a { color: inherit; }
   .media { object-fit: contain; }
 }
 
-.caption { position: absolute; left: 14px; right: 84px; bottom: calc(18px + env(safe-area-inset-bottom));
+.caption { position: absolute; inset-inline: 14px 84px; bottom: calc(18px + env(safe-area-inset-bottom));
            text-shadow: 0 1px 3px rgba(0,0,0,.6); pointer-events: none; }
 .caption > * { pointer-events: auto; }
 .caption p { margin: 6px 0 0; max-height: 8.4em; overflow: hidden; white-space: pre-line; }
-.partner-name { text-align: left; }
+.partner-name { text-align: start; }
 .partner-name .domain { opacity: .8; font-size: 13px; }
 .badge { display: inline-block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
-         background: rgba(255,255,255,.18); border-radius: 4px; padding: 2px 6px; margin: 0 6px 4px 0; }
+         background: var(--accent); border-radius: 4px; padding: 2px 6px; margin-block: 0 4px; margin-inline: 0 6px; }
 
-.controls { position: absolute; right: 8px; bottom: calc(18px + env(safe-area-inset-bottom));
+.controls { position: absolute; inset-inline-end: 8px; bottom: calc(18px + env(safe-area-inset-bottom));
             display: flex; flex-direction: column; align-items: center; gap: 16px; width: 64px; }
 .control { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; font-weight: 600;
            text-shadow: 0 1px 2px rgba(0,0,0,.6); }
 .icon { width: 34px; height: 34px; fill: #fff; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
-.control.liked .icon { fill: #ff2d55; }
+.control.liked .icon { fill: var(--accent); }
 .who { position: relative; margin-bottom: 6px; }
-.avatar { width: 48px; height: 48px; border-radius: 50%; border: 2px solid #fff; object-fit: cover; display: block; background: #333; }
+.avatar { width: 48px; height: 48px; border-radius: 50%; border: 2px solid var(--accent); object-fit: cover; display: block; background: #333; }
 .avatar.letter { display: grid; place-items: center; font-weight: 700; font-size: 20px; }
 .follow { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); width: 20px; height: 20px;
-          border-radius: 50%; background: #ff2d55; display: grid; place-items: center; }
+          border-radius: 50%; background: var(--accent); display: grid; place-items: center; }
 .follow .icon { width: 14px; height: 14px; filter: none; }
 .credit { font-size: 10px; opacity: .55; text-decoration: none; letter-spacing: .02em; }
 .credit:hover { opacity: .9; }
@@ -52,7 +55,7 @@ a { color: inherit; }
 /* The swipes as buttons for a mouse (up and down as in nchat's review feed):
    a cross beside the feed when the window has room, else a column at its
    right edge. A side that leads nowhere has no button. */
-.nav { position: fixed; z-index: 5; right: 16px; top: 38%; transform: translateY(-50%);
+.nav { direction: ltr; position: fixed; z-index: 5; right: 16px; top: 38%; transform: translateY(-50%);
        display: none; grid-template-columns: 48px; gap: 14px; }
 .nav-button { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: rgba(0,0,0,.5);
               box-shadow: 0 0 0 1px rgba(255,255,255,.4), 0 2px 10px rgba(0,0,0,.35); transition: background 120ms ease, opacity 120ms ease; }
@@ -66,7 +69,7 @@ a { color: inherit; }
          grid-template-areas: ". up ." "left . right" ". down ."; }
   .nav-up { grid-area: up; } .nav-down { grid-area: down; } .nav-left { grid-area: left; } .nav-right { grid-area: right; }
 }
-.back { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 10px; z-index: 5; font-size: 13px;
+.back { position: fixed; top: calc(10px + env(safe-area-inset-top)); inset-inline-start: 10px; z-index: 5; font-size: 13px;
         background: rgba(0,0,0,.55); border-radius: 999px; padding: 6px 12px; }
 /* After a jump the back link takes the top left; on a narrow phone it would
    cover the sound button, so that moves below it. */
@@ -85,7 +88,7 @@ a { color: inherit; }
 .sheet { position: relative; width: 100%; max-width: 520px; max-height: 75dvh; overflow-y: auto; background: #fff; color: #111;
          border-radius: 16px 16px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); }
 .sheet h2 { font-size: 17px; margin: 0 0 12px; }
-.close { position: absolute; top: 8px; right: 12px; font-size: 26px; line-height: 1; opacity: .6; }
+.close { position: absolute; top: 8px; inset-inline-end: 12px; font-size: 26px; line-height: 1; opacity: .6; }
 .sheet form { display: grid; gap: 8px; }
 .sheet input, .sheet textarea { font: inherit; width: 100%; padding: 10px 12px; border: 1px solid #ccc; border-radius: 10px; background: #fff; color: #111; }
 .primary { background: #111; color: #fff; border-radius: 10px; padding: 10px 16px; font-weight: 600; }
@@ -105,4 +108,16 @@ a { color: inherit; }
 .legal { font-size: 12px; color: #888; margin-top: 14px; }
 .toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); z-index: 20; background: rgba(0,0,0,.8);
          border-radius: 999px; padding: 8px 14px; font-size: 13px; }
-.end .primary { background: #fff; color: #111; }
+.end .primary { background: var(--accent); color: #fff; }
+
+/* After a jump: whose site this is now, for a moment. */
+.arrival { position: fixed; z-index: 6; top: 50%; left: 50%; transform: translate(-50%, -50%);
+           display: grid; justify-items: center; gap: 6px; padding: 22px 28px; border-radius: 18px;
+           background: rgba(0,0,0,.72); border: 2px solid var(--accent); text-align: center;
+           pointer-events: none; animation: arrival 2.6s ease forwards; }
+.arrival .avatar { width: 64px; height: 64px; }
+.arrival strong { font-size: 20px; }
+.arrival span { font-size: 13px; opacity: .85; }
+@keyframes arrival { 0% { opacity: 0; transform: translate(-50%, -46%); } 12%, 75% { opacity: 1; transform: translate(-50%, -50%); }
+                     100% { opacity: 0; transform: translate(-50%, -50%); } }
+@media (prefers-reduced-motion: reduce) { .arrival { animation: none; } }

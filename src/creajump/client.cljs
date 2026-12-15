@@ -12,10 +12,13 @@
             [creajump.client.follow :as follow]
             [creajump.client.net :as net]
             [creajump.client.view :as view]
+            [creajump.i18n :as i18n]
             [creajump.jump :as jump]
+            [creajump.languages :as languages]
             [replicant.dom :as replicant]))
 
 (defonce !state (atom {:sound? false :sheet nil :current 0 :partner-slots {} :partner-feeds {}
+                       :language "en" :dictionary i18n/english
                        :liked (set (net/stored "creajump:liked"))
                        :name (or (net/stored "creajump:name") "")}))
 
@@ -63,7 +66,9 @@
 (defn- render!
   []
   (reset! !frame nil)
-  (replicant/render (js/document.getElementById "app") (view/page (assoc @!state :shown (visible @!state))))
+  (replicant/render (js/document.getElementById "app")
+                    (view/page (assoc @!state :shown (visible @!state)))
+                    {:alias-data {:dictionary (:dictionary @!state)}})
   (sync-videos!))
 
 (defn- schedule-render!
@@ -377,7 +382,8 @@
   (when-let [from (net/param "from")]
     (when (re-matches #"[a-z0-9.-]{3,253}" from)
       (.setItem js/sessionStorage "creajump:from" from)
-      (.removeItem js/sessionStorage "creajump:from-reported")))
+      (.removeItem js/sessionStorage "creajump:from-reported")
+      (swap! !state assoc :arrived? true)))
   (net/drop-params! ["from"])
   (swap! !state assoc :from (.getItem js/sessionStorage "creajump:from")))
 
@@ -394,20 +400,33 @@
            (set! (.-scrollTop el) (* index (.-clientHeight el))))
          (current-from-scroll!))))))
 
+(defn- show-feed!
+  [body]
+  (swap! !state merge {:site (:site body) :pieces (:pieces body) :partners (:partners body)
+                       :more? (= 50 (count (:pieces body))) :loaded? true})
+  (when-let [n (not-empty (get-in body [:site :name]))] (set! (.-title js/document) n))
+  (follow/start! !state (get-in body [:site :push]))
+  (seen! 0)
+  (prepare-around!)
+  (start-at!)
+  (when (:arrived? @!state)
+    (js/setTimeout #(swap! !state assoc :arrived? false) 2600)))
+
 (defn- load!
+  "The feed and the visitor's language: their browser's if the page
+   speaks it (asked for at once), else the site's."
   []
-  (.then (net/get-json "/api/feed")
-         (fn [{:keys [ok body]}]
-           (if ok
-             (do (swap! !state merge {:site (:site body) :pieces (:pieces body) :partners (:partners body)
-                                      :more? (= 50 (count (:pieces body))) :loaded? true})
-                 (set! (.-lang (.-documentElement js/document)) (get-in body [:site :language] "en"))
-                 (when-let [n (not-empty (get-in body [:site :name]))] (set! (.-title js/document) n))
-                 (follow/start! !state (get-in body [:site :push]))
-                 (seen! 0)
-                 (prepare-around!)
-                 (start-at!))
-             (swap! !state assoc :loaded? true :failed? true)))))
+  (let [browser (languages/browser-code (i18n/browser-languages))
+        early (when browser (i18n/fetch-words browser))]
+    (.then (net/get-json "/api/feed")
+           (fn [{:keys [ok body]}]
+             (if ok
+               (let [code (or browser (languages/pick [] (get-in body [:site :language])))]
+                 (.then (or early (i18n/fetch-words code))
+                        (fn [words]
+                          (swap! !state merge (i18n/use! code words))
+                          (show-feed! body))))
+               (swap! !state assoc :loaded? true :failed? true))))))
 
 (defn- with-event
   "An action from the view with `:event/value` in place of the value of

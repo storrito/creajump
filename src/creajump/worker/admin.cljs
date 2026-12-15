@@ -3,7 +3,7 @@
    Claude Code: `Authorization: Bearer <ADMIN_TOKEN>`.
 
      GET    overview                        settings, pieces with counts, partners, how many follow
-     POST   settings                        {settings: {name, handle, bio, avatar, domain, language, jump-after, comments-open}}
+     POST   settings                        {settings: {name, handle, bio, avatar, domain, language, accent, jump-after, comments-open}}
      PUT    files?type=<mime>               a file of at most 20 MiB in one request (poster, avatar); its key
      POST   uploads                         {type} starts a large upload: key, upload-id, part-size
      PUT    uploads/part?key=&upload=&n=    part n (from 1) of it; its etag

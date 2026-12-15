@@ -3,11 +3,11 @@
    on the right, the sheets for comments and following. Pure: state
    in, hiccup out; actions are data (`creajump.client/act!`)."
   (:require [clojure.string :as str]
-            [creajump.client.words :as words]))
+            [creajump.i18n :as i18n]))
 
 (def storrito-link
   "The small credit under the controls. A creator may take it out."
-  "https://storrito.com/?ref=creajump")
+  "https://storrito.ai/?ref=creajump")
 
 (def ^:private icons
   {:heart [:path {:d "M12 21s-7.5-4.6-9.6-9.2C.9 8.5 3 5 6.4 5c2.1 0 3.5 1.2 4.3 2.4h2.6C14.1 6.2 15.5 5 17.6 5 21 5 23.1 8.5 21.6 11.8 19.5 16.4 12 21 12 21z"}]
@@ -40,15 +40,15 @@
 (defn- controls
   "The column on the right: who, like, comments, share, and the credit
    at its foot."
-  [{:keys [language liked follow]} {:keys [kind piece site domain]}]
-  (let [t #(words/t language %)
+  [{:keys [dictionary liked follow]} {:keys [kind piece site domain]}]
+  (let [t #(i18n/t dictionary %)
         own? (= :own kind)
         liked? (contains? liked (:id piece))]
     [:div.controls
      (if own?
        [:button.who {:on {:click [:open :follow]} :aria-label (t :follow)}
         (avatar site) (when-not (= :on follow) [:span.follow (icon :plus)])]
-       [:button.who {:on {:click [:partner domain "/"]} :aria-label (str (t :visit) " " domain)}
+       [:button.who {:on {:click [:partner domain "/"]} :aria-label (i18n/t dictionary :visit {:site domain})}
         (avatar site)])
      [:button.control {:class (when liked? "liked") :on {:click [:like kind (:id piece) domain]} :aria-label (t :like)}
       (icon :heart) [:span (count-text (+ (:likes piece 0) (if (and liked? (not own?)) 1 0)))]]
@@ -59,7 +59,7 @@
         (icon :comment) [:span (count-text (:comments piece 0))]])
      (when own?
        [:button.control {:on {:click [:share (:id piece)]} :aria-label (t :share)}
-        (icon :share) [:span (t :share)]])
+        (icon :share) [:span [i18n/k :share]]])
      [:a.credit {:href storrito-link :target "_blank" :rel "noopener"} "storrito"]]))
 
 (defn- video
@@ -77,28 +77,36 @@
     [:div.media.poster {:style {:background-image (when (:poster piece) (str "url(\"" (:poster piece) "\")"))}}]))
 
 (defn- caption
-  [{:keys [language]} {:keys [kind site domain piece]}]
+  [_state {:keys [kind site domain piece]}]
   [:div.caption
    (if (= :own kind)
      [:strong (if (seq (:handle site)) (str "@" (:handle site)) (or (not-empty (:name site)) (:domain site)))]
      [:button.partner-name {:on {:click [:partner domain "/"]}}
-      [:span.badge (words/t language :from-partner)]
+      [:span.badge [i18n/k :from-partner]]
       [:strong (or (not-empty (:name site)) domain)] [:span.domain (str " · " domain " →")]])
    (when (seq (:caption piece)) [:p (:caption piece)])])
 
+(defn- accent
+  "A site's accent colour as the CSS variable the buttons use, or nil for
+   the default."
+  [site]
+  (when-let [colour (not-empty (:accent site))]
+    (when (re-matches #"#[0-9a-fA-F]{6}" colour)
+      {:--accent colour})))
+
 (defn- slot-view
-  [state i {:keys [piece] :as shown}]
+  [state i {:keys [piece site] :as shown}]
   (let [near? (<= (js/Math.abs (- i (:current state))) 1)]
-    [:section.slot {:replicant/key (str "slot-" i)}
+    [:section.slot {:replicant/key (str "slot-" i) :style (accent site)}
      (video i piece near?)
      (when (and (= i (:current state)) (not (:sound? state)))
-       [:button.sound {:on {:click [:sound]}} (icon :sound) (words/t (:language state) :tap-for-sound)])
+       [:button.sound {:on {:click [:sound]}} (icon :sound) [i18n/k :tap-for-sound]])
      (when (and (= i (:current state)) (:paused? state))
        [:div.paused "❚❚"])
      (caption state shown)
      (controls state shown)
      (when (= :partner (:kind shown))
-       [:div.hint (words/t (:language state) :swipe-left)])]))
+       [:div.hint [i18n/k :swipe-left]])]))
 
 (defn shown-slot
   "What a slot shows: one of the creator's pieces or a partner's, with
@@ -113,35 +121,45 @@
 (defn- legal-links
   "The legal notice and privacy policy, near every form that takes
    personal data, and at the end of the feed."
-  [language]
-  [:p.legal [:a {:href "/imprint"} (words/t language :imprint)] " · "
-   [:a {:href "/privacy"} (words/t language :privacy)]])
+  []
+  [:p.legal [:a {:href "/imprint"} [i18n/k :imprint]] " · "
+   [:a {:href "/privacy"} [i18n/k :privacy]]])
 
 (defn- end-card
-  [{:keys [language site]}]
+  [{:keys [site]}]
   [:section.slot.end {:replicant/key "end"}
    [:div.end-text
     (avatar site)
-    [:p (words/t language :end)]
-    [:button.primary {:on {:click [:open :follow]}} (words/t language :follow)]
-    (legal-links language)]])
+    [:p [i18n/k :end]]
+    [:button.primary {:on {:click [:open :follow]}} [i18n/k :follow]]
+    (legal-links)]])
+
+(defn- arrival-card
+  "For a moment after a jump: whose site this is now, so the visitor
+   notices they changed sites."
+  [{:keys [arrived? site]}]
+  (when (and arrived? site)
+    [:div.arrival {:replicant/key "arrival" :aria-live "polite"}
+     (avatar site)
+     [:strong (or (not-empty (:name site)) (:domain site))]
+     [:span [i18n/k :arrived {:site (:domain site)}]]]))
 
 (defn- back-bar
-  [{:keys [from language]}]
+  [{:keys [from]}]
   (when from
-    [:button.back {:on {:click [:back]}} (str "← " (words/t language :back-to) " " from)]))
+    [:button.back {:on {:click [:back]}} "← " [i18n/k :back-to {:site from}]]))
 
 (defn- comment-item
-  [language {:keys [id name body]}]
+  [{:keys [id name body]}]
   [:li.comment {:replicant/key id}
    [:strong name]
    [:p body]
-   [:button.link {:on {:click [:report id]}} (words/t language :report)]])
+   [:button.link {:on {:click [:report id]}} [i18n/k :report]]])
 
 (defn- notice-text
-  [language notice]
+  [notice]
   (cond
-    (keyword? notice) (words/t language notice)
+    (keyword? notice) [i18n/k notice]
     (string? notice) notice))
 
 (defn- turnstile
@@ -162,14 +180,14 @@
                                 (.appendChild js/document.head script)))))}]))
 
 (defn- comments-sheet
-  [{:keys [language comments name draft posting? notice site]}]
-  (let [t #(words/t language %)]
+  [{:keys [dictionary comments name draft posting? notice site]}]
+  (let [t #(i18n/t dictionary %)]
     [:div.sheet-body
-     [:h2 (t :comments)]
+     [:h2 [i18n/k :comments]]
      (cond
        (:loading? comments) [:p.muted "…"]
-       (empty? (:list comments)) [:p.muted (t :no-comments)]
-       :else [:ul.comments (map #(comment-item language %) (:list comments))])
+       (empty? (:list comments)) [:p.muted [i18n/k :no-comments]]
+       :else [:ul.comments (map comment-item (:list comments))])
      (if (:comments-open site)
        [:form.comment-form {:on {:submit [:post-comment]}}
         [:input {:name "name" :placeholder (t :name) :maxlength 40 :required true :value name
@@ -177,56 +195,54 @@
         [:textarea {:name "body" :placeholder (t :comment) :maxlength 500 :required true :rows 2 :value (or draft "")
                     :on {:input [:input :draft :event/value]}}]
         (turnstile (:turnstile site))
-        [:button.primary {:type "submit" :disabled posting?} (t :post)]
-        (when notice [:p.notice (notice-text language notice)])]
-       [:p.muted (t :closed)])
-     (legal-links language)]))
+        [:button.primary {:type "submit" :disabled posting?} [i18n/k :post]]
+        (when notice [:p.notice (notice-text notice)])]
+       [:p.muted [i18n/k :closed]])
+     (legal-links)]))
 
 (defn- follow-part
   "Notifications of new videos, as far as this browser can."
-  [{:keys [language follow]}]
-  (let [t #(words/t language %)]
-    (when (not= :unset follow)
-      [:div.follow-part
-       [:h2 (t :follow-title)]
-       (case follow
-         (:off :busy) (list [:button.primary {:replicant/key "follow" :on {:click [:follow]} :disabled (= :busy follow)} (t :follow)]
-                            [:p.muted {:replicant/key "note"} (t :follow-note)])
-         :on (list [:p.notice {:replicant/key "following"} (t :following)]
-                   [:button.link {:replicant/key "unfollow" :on {:click [:unfollow]}} (t :unfollow)])
-         :blocked [:p.muted (t :blocked)]
-         :home-screen [:p (t :home-screen)]
-         [:p.muted (t :no-push)])])))
+  [{:keys [follow]}]
+  (when (not= :unset follow)
+    [:div.follow-part
+     [:h2 [i18n/k :follow-title]]
+     (case follow
+       (:off :busy) (list [:button.primary {:replicant/key "follow" :on {:click [:follow]} :disabled (= :busy follow)} [i18n/k :follow]]
+                          [:p.muted {:replicant/key "note"} [i18n/k :follow-note]])
+       :on (list [:p.notice {:replicant/key "following"} [i18n/k :following]]
+                 [:button.link {:replicant/key "unfollow" :on {:click [:unfollow]}} [i18n/k :unfollow]])
+       :blocked [:p.muted [i18n/k :blocked]]
+       :home-screen [:p [i18n/k :home-screen]]
+       [:p.muted [i18n/k :no-push]])]))
 
 (defn- keep-part
   "Coming back without notifications: the home screen or a bookmark."
-  [{:keys [language follow installable? bookmark]}]
-  (let [t #(words/t language %)]
-    (when (and (or installable? bookmark) (not= :home-screen follow))
-      [:div.keep-part
-       [:h2 (t :keep-title)]
-       (if installable?
-         [:button.secondary {:on {:click [:install]}} (t :add-to-home)]
-         [:p.muted (t bookmark)])])))
+  [{:keys [follow installable? bookmark]}]
+  (when (and (or installable? bookmark) (not= :home-screen follow))
+    [:div.keep-part
+     [:h2 [i18n/k :keep-title]]
+     (if installable?
+       [:button.secondary {:on {:click [:install]}} [i18n/k :add-to-home]]
+       [:p.muted [i18n/k bookmark]])]))
 
 (defn- follow-sheet
-  [{:keys [language notice site] :as state}]
+  [{:keys [notice site] :as state}]
   [:div.sheet-body
    [:div.about (avatar site)
     [:div [:strong (or (not-empty (:name site)) (:domain site))]
      (when (seq (:bio site)) [:p (:bio site)])]]
    (follow-part state)
-   (when notice [:p.notice (notice-text language notice)])
+   (when notice [:p.notice (notice-text notice)])
    (keep-part state)
-   (legal-links language)])
+   (legal-links)])
 
 (defn- sheet
-  [{:keys [sheet] :as state}]
+  [{:keys [sheet dictionary] :as state}]
   (when sheet
     [:div.sheet-layer
-     [:button.scrim {:on {:click [:close]} :aria-label (words/t (:language state) :close)}]
+     [:button.scrim {:on {:click [:close]} :aria-label (i18n/t dictionary :close)}]
      [:div.sheet {:role "dialog"}
-      [:button.close {:on {:click [:close]} :aria-label (words/t (:language state) :close)} "×"]
+      [:button.close {:on {:click [:close]} :aria-label (i18n/t dictionary :close)} "×"]
       (case sheet
         :comments (comments-sheet state)
         :follow (follow-sheet state)
@@ -242,30 +258,31 @@
   "The buttons a swipe stands for, shown where there is a mouse: up and
    down move through the videos (as in nchat's review feed), right jumps
    to a partner, left goes back to the site the visitor came from."
-  [{:keys [current shown language partners from]}]
-  (let [t #(words/t language %)
+  [{:keys [current shown dictionary partners from]}]
+  (let [t #(i18n/t dictionary %)
         i (or current 0)]
     [:nav.nav {:replicant/key "nav" :aria-label (t :nav)}
      (nav-button :up :previous (t :previous) (<= i 0))
      (nav-button :down :next (t :next) (>= i (count shown)))
-     (when from (nav-button :left :back (str (t :back-to) " " from) false))
+     (when from (nav-button :left :back (i18n/t dictionary :back-to {:site from}) false))
      (when (seq partners) (nav-button :right :jump (t :next-creator) false))]))
 
 (defn page
   "The page; `shown` is what each visible slot shows, from
    `creajump.client/visible`."
   [{:keys [loaded? failed? pieces shown toast] :as state}]
-  (let [state (assoc state :language (get-in state [:site :language] "en"))]
-    [:main.app
+  (let [state (update state :dictionary #(or % i18n/english))]
+    [:main.app {:style (accent (:site state))}
      (back-bar state)
+     (arrival-card state)
      (cond
        (not loaded?) [:div.loading]
-       failed? [:div.message (words/t (:language state) :failed)]
-       (empty? pieces) [:div.message (words/t (:language state) :empty)]
+       failed? [:div.message [i18n/k :failed]]
+       (empty? pieces) [:div.message [i18n/k :empty]]
        :else (list [:div.feed {:replicant/key "feed"}
                     (concat
                      (map-indexed (fn [i s] (slot-view state i s)) shown)
                      [(end-card state)])]
                    (nav state)))
      (sheet state)
-     (when toast [:div.toast (words/t (:language state) toast)])]))
+     (when toast [:div.toast [i18n/k toast]])]))

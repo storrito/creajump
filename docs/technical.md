@@ -60,6 +60,38 @@ Measured on a fresh account on Cloudflare's free plan in December 2026:
 The free plan covers roughly a million views a month. Past that, the Workers Paid plan
 (5 US$ a month) adds usage-based prices, mostly R2 reads and Worker requests.
 
+## Languages
+
+The feed and the admin page speak the 20 most spoken languages (Ethnologue 2026,
+speakers in all; Egyptian Arabic written as Arabic, so Turkish is the 20th):
+English, Mandarin (simplified), Hindi, Spanish, Arabic, French, Bengali, Portuguese,
+Indonesian, Urdu, Russian, German, Japanese, Nigerian Pidgin, Marathi, Vietnamese,
+Telugu, Swahili, Hausa and Turkish. The list is `src/creajump/languages.cljs`.
+
+- A visitor gets their browser's language if the page speaks it, else the site's
+  `language` setting. Arabic and Urdu turn the page right to left (the caption and
+  the buttons swap sides; swipes and the arrow buttons keep their directions).
+- Words go into the hiccup as `[i18n/k :key params]`, a
+  [Replicant alias](https://replicant.fun/tutorials/i18n-alias/) looked up while
+  rendering, with the dictionary passed as alias data. Attribute values come from
+  `i18n/t`. Dictionaries are [m1p](https://github.com/cjohansen/m1p)'s, `{{:name}}`
+  marks a param.
+- English is built in (`src/creajump/i18n/en.cljs`). Every other language is
+  `public/i18n/<code>.json`, fetched when needed, so a visitor loads one language.
+- A test checks that every language has every key with the same params.
+- The translations are Claude's; no native speaker has checked them yet. Fixes are
+  welcome as pull requests to those JSON files.
+- A new language: add it to `languages.cljs` and add its JSON file with every key of
+  `en.cljs`. The notification title "New video" is in `languages.cljs` too, because
+  the Worker sends it.
+
+## Looks
+
+The setting `accent` (a colour like `#2b4bff`, empty for the default pink) colours the
+like heart, the Follow dot, the avatar ring, the "From a partner" badge and the end
+card's button. A partner's video in the feed shows the partner's accent, and after a
+jump a card names the site the visitor landed on, so a jump is easy to notice.
+
 ## Stack
 
 ClojureScript with [Clojurific](https://github.com/WhimsicalCode/clojurific),
@@ -86,3 +118,5 @@ CI runs the same four commands on every push to `main` and on pull requests.
   (iOS 16.4 or later). The Follow sheet says how.
 - Push notifications have been tested end to end in Chrome on the desktop. Firefox,
   Safari and phones are untested so far.
+- The videos and captions are in whatever language the creator posts them in. Only the
+  page around them is translated.

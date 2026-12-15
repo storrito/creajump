@@ -8,6 +8,7 @@
    The site's Durable Object sends them from its alarm
    (`creajump.worker.site`), a batch at a time."
   (:require [clojure.string :as str]
+            [creajump.languages :as languages]
             [creajump.push :as push]
             [creajump.worker.http :as http]))
 
@@ -97,9 +98,6 @@
   "How much of a caption a notification shows."
   140)
 
-(def words
-  {"en" "New video" "de" "Neues Video"})
-
 (defn message
   "The notification of `piece` as the service worker (public/sw.js)
    shows it, JSON as bytes: who, what, where it opens."
@@ -110,7 +108,7 @@
              (js/JSON.stringify
               (clj->js (cond-> {:title title
                                 :body (if (str/blank? caption)
-                                        (get words (:language settings) (get words "en"))
+                                        (languages/new-video (:language settings))
                                         (if (> (count caption) caption-length)
                                           (str (subs caption 0 (dec caption-length)) "…")
                                           caption))

@@ -25,7 +25,7 @@ What the events do not hold, on purpose:
 ### `:site/configured`
 The creator changed settings. `:settings` holds only the changed ones, as stored text:
 `{:name "…" :handle "…" :bio "…" :avatar "media/…" :domain "example.com" :language "en"
-:jump-after "6" :comments-open "true"}` (any subset).
+:accent "#2b4bff" :jump-after "6" :comments-open "true"}` (any subset).
 
 ## Pieces (the creator's videos)
 

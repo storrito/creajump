@@ -45,8 +45,11 @@ Check, and install what is missing (ask before installing system packages):
 2. Which address: a new domain to buy (recommended: short, their name), a domain they
    already own, a subdomain of one they own (like `videos.example.com`), or no domain
    for now (a free `…workers.dev` address; a domain can follow later)
-3. The country they live in (for the legal pages) and the site's language (English
-   or German; others can be added)
+3. The country they live in (for the legal pages) and the site's language: one of
+   the 20 in `src/creajump/languages.cljs` (visitors whose browser asks for another of
+   them get that one; the legal pages are written in the site's language)
+4. Optional: an accent colour for the site's buttons (like `#2b4bff`), so the site
+   looks like theirs
 
 Everything runs on Cloudflare's free plan.
 

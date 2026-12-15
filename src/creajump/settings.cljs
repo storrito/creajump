@@ -2,6 +2,7 @@
   "The settings of a site: what each one is, its default, how it is
    checked and how it is stored as text in the read model."
   (:require [clojure.string :as str]
+            [creajump.languages :as languages]
             [creajump.text :as text]))
 
 (def spec
@@ -13,10 +14,9 @@
    :avatar {:kind :media :default nil}
    :domain {:kind :domain :default nil}
    :language {:kind :language :default "en"}
+   :accent {:kind :colour :default ""}
    :jump-after {:kind :count :default 6 :min 1 :max 50}
    :comments-open {:kind :boolean :default true}})
-
-(def languages #{"en" "de"})
 
 (defn- value-problem
   [k v]
@@ -30,8 +30,10 @@
                (str (name k) " is the key an upload answered with, or null."))
       :domain (when-not (text/domain? v)
                 "domain is the site's own domain, like example.com.")
-      :language (when-not (contains? languages v)
-                  (str "language is one of " (str/join ", " (sort languages)) "."))
+      :language (when-not (contains? languages/codes v)
+                  (str "language is one of " (str/join ", " (sort languages/codes)) "."))
+      :colour (when-not (and (string? v) (re-matches #"|#[0-9a-fA-F]{6}" v))
+                (str (name k) " is a colour like #ff3b1f, or empty for the default."))
       :count (when-not (and (int? v) (<= min v max))
                (str (name k) " is a whole number from " min " to " max "."))
       :boolean (when-not (boolean? v)

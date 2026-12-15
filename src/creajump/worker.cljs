@@ -44,7 +44,7 @@
 
 (defn- feed-body
   [env {:keys [settings pieces partners]} domain]
-  {:site (-> (select-keys settings [:name :handle :bio :language :jump-after :comments-open])
+  {:site (-> (select-keys settings [:name :handle :bio :language :jump-after :comments-open :accent])
              (assoc :domain domain
                     :avatar (media/url env (:avatar settings))
                     :turnstile (http/secret env "TURNSTILE_SITE_KEY")

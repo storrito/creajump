@@ -73,6 +73,10 @@ arrives as a notification. There's no login and no app to install. The site sets
 no cookies and loads nothing from ad or tracking companies, so it needs no consent
 banner.
 
+The page around your videos speaks the 20 most spoken languages, from Hindi to Hausa.
+Each visitor gets their own, and Arabic and Urdu read right to left. Claude wrote the
+translations and no native speaker has checked them yet, so corrections are welcome.
+
 ## How people find you
 
 A site of your own doesn't come with an algorithm that shows you to strangers. That is

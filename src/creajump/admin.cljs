@@ -1,27 +1,40 @@
 (ns creajump.admin
   "The creator's page at /admin: post videos (from the phone too),
    change captions, look after comments and partners, see who follows,
-   and
-   the site's settings. The admin token is its key: the setup gives the
+   and the site's settings, in the creator's language. The admin token is its key: the setup gives the
    creator a link /admin#key=<token> once, the browser keeps it."
   (:require [clojure.string :as str]
             [creajump.admin.upload :as upload]
-            [creajump.settings :as settings]
+            [creajump.i18n :as i18n]
+            [creajump.languages :as languages]
             [replicant.dom :as replicant]))
 
-(defonce !state (atom {:tab :pieces :token nil :overview nil :comments nil :uploads [] :message nil}))
+(defonce !state (atom {:tab :pieces :token nil :overview nil :comments nil :uploads [] :message nil
+                       :language nil :dictionary i18n/english}))
+
+(defn- t [k & [params]] (i18n/t (:dictionary @!state) k params))
 
 (defn- token [] (:token @!state))
+
+(defn- load-language!
+  "The creator's language: their browser's if the page speaks it, else
+   the site's setting."
+  [site-language]
+  (let [code (languages/pick (i18n/browser-languages) site-language)]
+    (when (not= code (:language @!state))
+      (.then (i18n/fetch-words code) (fn [words] (swap! !state merge (i18n/use! code words)))))))
 
 (defn- fail! [^js e] (swap! !state assoc :message (.-message e)))
 
 (defn- refresh!
   []
   (-> (upload/api (token) "GET" "overview" nil)
-      (.then (fn [overview] (swap! !state assoc :overview overview :form (:settings overview))))
+      (.then (fn [overview]
+               (swap! !state assoc :overview overview :form (:settings overview))
+               (load-language! (get-in overview [:settings :language]))))
       (.catch (fn [^js e]
                 (if (re-find #"admin token" (.-message e))
-                  (swap! !state assoc :token nil :message "That key did not work. Open the admin link again.")
+                  (swap! !state assoc :token nil :message (t :admin/bad-key))
                   (fail! e))))))
 
 (defn- load-comments!
@@ -66,7 +79,7 @@
     :files (upload-files! (first args))
     :caption (let [[id text] args] (swap! !state assoc-in [:edits id] text))
     :save-caption (let [id (first args)] (call! "POST" (str "pieces/" id) {:caption (get-in @!state [:edits id])}))
-    :remove-piece (when (js/confirm "Take this video down? Its files are deleted.") (call! "DELETE" (str "pieces/" (first args)) nil))
+    :remove-piece (when (js/confirm (t :admin/confirm-take-down)) (call! "DELETE" (str "pieces/" (first args)) nil))
     :comment (let [[id action] args] (call! "POST" (str "comments/" id "/" action) {}))
     :partner-input (swap! !state assoc :partner (first args))
     :offer (do (call! "POST" "partners" {:domain (or (first args) (:partner @!state))}) (swap! !state assoc :partner ""))
@@ -85,11 +98,11 @@
    [:div.piece-body
     [:textarea {:rows 2 :value (get edits id caption) :on {:input [:caption id :event/value]}}]
     [:div.row
-     [:span.muted (str views " views · " likes " likes · " comments " comments · " (subs (or published-at "") 0 10))]
+     [:span.muted [i18n/k :admin/stats {:views views :likes likes :comments comments :date (subs (or published-at "") 0 10)}]]
      (when (and (contains? edits id) (not= caption (get edits id)))
-       [:button.small {:on {:click [:save-caption id]}} "Save caption"])
-     [:a.small {:href (str "/p/" id) :target "_blank"} "Open"]
-     [:button.small.danger {:on {:click [:remove-piece id]}} "Take down"]]]])
+       [:button.small {:on {:click [:save-caption id]}} [i18n/k :admin/save-caption]])
+     [:a.small {:href (str "/p/" id) :target "_blank"} [i18n/k :admin/open]]
+     [:button.small.danger {:on {:click [:remove-piece id]}} [i18n/k :admin/take-down]]]]])
 
 (defn- pieces-tab
   [{:keys [overview uploads edits]}]
@@ -97,115 +110,119 @@
    [:label.upload
     [:input {:type "file" :accept "video/mp4,video/quicktime,video/webm" :multiple true
              :on {:change [:files :event/files]}}]
-    [:span "Post videos"]]
-   [:p.muted "MP4 (H.264) plays everywhere. A caption can be added after the upload."]
+    [:span [i18n/k :admin/post-videos]]]
+   [:p.muted [i18n/k :admin/formats]]
    (when (seq uploads)
      [:ul.uploads
       (for [{:keys [id name progress error]} uploads]
         [:li {:replicant/key id} name " " (if error [:span.error error] (str (js/Math.round (* 100 progress)) " %"))])])
    [:ul.pieces (map #(piece-row edits %) (:pieces overview))]])
 
-(def statuses {"visible" "Visible" "held" "Waiting for you" "hidden" "Hidden"})
+(def statuses {"visible" :admin/visible "held" :admin/held "hidden" :admin/hidden})
 
 (defn- comments-tab
   [{:keys [comments]}]
   [:div
    (if (empty? comments)
-     [:p.muted "No comments yet."]
+     [:p.muted [i18n/k :admin/no-comments]]
      [:ul.comments
       (for [{:keys [id name body status reason reports at piece_id]} comments]
         [:li {:replicant/key id :class status}
-         [:div [:strong name] " " [:span.muted (str (get statuses status status)
-                                                    (when reason (str " (" reason ")"))
-                                                    (when (pos? reports) (str " · " reports " reports"))
-                                                    " · " (subs at 0 16))]]
+         [:div [:strong name] " " [:span.muted (if-let [k (statuses status)] [i18n/k k] status)
+                                   (when reason (str " (" reason ")"))
+                                   (when (pos? reports) (list " · " [i18n/k :admin/reports {:n reports}]))
+                                   " · " (subs at 0 16)]]
          [:p body]
          [:div.row
-          (when (not= "visible" status) [:button.small {:on {:click [:comment id "show"]}} "Show"])
-          (when (not= "hidden" status) [:button.small {:on {:click [:comment id "hide"]}} "Hide"])
-          [:button.small.danger {:on {:click [:comment id "erase"]}} "Erase"]
-          [:a.small {:href (str "/p/" piece_id) :target "_blank"} "Video"]]])])])
+          (when (not= "visible" status) [:button.small {:on {:click [:comment id "show"]}} [i18n/k :admin/show]])
+          (when (not= "hidden" status) [:button.small {:on {:click [:comment id "hide"]}} [i18n/k :admin/hide]])
+          [:button.small.danger {:on {:click [:comment id "erase"]}} [i18n/k :admin/erase]]
+          [:a.small {:href (str "/p/" piece_id) :target "_blank"} [i18n/k :admin/video]]]])])])
 
 (def partner-states
-  {"connected" "Connected" "offered" "You asked, waiting for them" "received" "They ask to partner" "declined" "Declined"})
+  {"connected" :admin/connected "offered" :admin/offered "received" :admin/received "declined" :admin/declined})
 
 (defn- partners-tab
-  [{:keys [overview partner]}]
+  [{:keys [overview partner dictionary]}]
   [:div
-   [:p "Partners show each other's videos. A visitor sees one of theirs after every "
-    (get-in overview [:settings :jump-after]) " of yours, and swipes left to visit them. "
-    "Each partner is shown as often as it sends visitors back."]
+   [:p [i18n/k :admin/partners-intro {:n (get-in overview [:settings :jump-after])}]]
    [:form.row {:on {:submit [:offer]}}
     [:input {:placeholder "partner.example.com" :value (or partner "") :on {:input [:partner-input :event/value]}}]
-    [:button.small {:type "submit"} "Ask to partner"]]
+    [:button.small {:type "submit"} [i18n/k :admin/ask-partner]]]
    [:ul.partners
     (for [{:keys [domain state name received]} (:partners overview)]
       [:li {:replicant/key domain}
        [:div [:a {:href (str "https://" domain) :target "_blank"} (or name domain)] " "
-        [:span.muted (str domain " · " (get partner-states state state) " · sent you " received)]]
+        [:span.muted [i18n/k :admin/sent-you {:domain domain :n received
+                                               :state (if-let [k (partner-states state)] (i18n/t dictionary k) state)}]]]
        [:div.row
-        (when (= "received" state) [:button.small {:on {:click [:offer domain]}} "Accept"])
-        (when (= "received" state) [:button.small {:on {:click [:partner domain "decline"]}} "Decline"])
-        (when (#{"connected" "offered"} state) [:button.small.danger {:on {:click [:partner domain "remove"]}} "End"])]])]])
+        (when (= "received" state) [:button.small {:on {:click [:offer domain]}} [i18n/k :admin/accept]])
+        (when (= "received" state) [:button.small {:on {:click [:partner domain "decline"]}} [i18n/k :admin/decline]])
+        (when (#{"connected" "offered"} state) [:button.small.danger {:on {:click [:partner domain "remove"]}} [i18n/k :admin/end]])]])]])
 
 (defn- followers-tab
   [{:keys [overview]}]
   [:div
-   [:p [:strong (:followers overview 0)] " browsers follow this site."]
+   [:p [:strong [i18n/k :admin/followers {:n (:followers overview 0)}]]]
    (if (:push overview)
-     [:p "Each gets a notification a minute after you post a video here (not for an import, and not for a video first posted more than two days ago)."]
-     [:p.error "Following is off: the site has no key for notifications (VAPID_PRIVATE_KEY). Ask Claude to set up notifications."])
-   [:p.muted "A follower is a browser on one device, not an email address: there is nothing to export, and nobody's name is known."]])
+     [:p [i18n/k :admin/followers-push]]
+     [:p.error [i18n/k :admin/followers-off]])
+   [:p.muted [i18n/k :admin/followers-what]]])
 
 (defn- field
   [form k label & [attrs]]
-  [:label.field [:span label]
+  [:label.field [:span [i18n/k label]]
    [:input (merge {:value (str (get form k "")) :on {:input [:form k :event/value]}} attrs)]])
 
 (defn- settings-tab
   [{:keys [form overview]}]
   [:form.settings {:on {:submit [:save-settings]}}
-   (field form :name "Name")
-   (field form :handle "Handle, without @")
-   [:label.field [:span "About you"]
+   (field form :name :admin/name)
+   (field form :handle :admin/handle)
+   [:label.field [:span [i18n/k :admin/bio]]
     [:textarea {:rows 3 :value (or (:bio form) "") :on {:input [:form :bio :event/value]}}]]
-   [:label.field [:span "Picture"]
+   [:label.field [:span [i18n/k :admin/picture]]
     [:input {:type "file" :accept "image/jpeg,image/png,image/webp" :on {:change [:avatar :event/file]}}]]
-   (field form :domain "The site's domain" {:placeholder "example.com"})
-   [:label.field [:span "Language of the page"]
+   (field form :domain :admin/domain {:placeholder "example.com"})
+   [:label.field [:span [i18n/k :admin/language]]
     [:select {:on {:change [:form :language :event/value]}}
-     (for [l (sort settings/languages)]
-       [:option {:value l :selected (= l (:language form))} l])]]
-   [:label.field [:span "A partner's video after how many of yours"]
+     (for [{:keys [code name]} languages/languages]
+       [:option {:value code :selected (= code (:language form))} name])]]
+   [:label.field [:span [i18n/k :admin/accent]]
+    [:input {:type "color" :value (if (seq (:accent form)) (:accent form) "#ff2d55")
+             :on {:input [:form :accent :event/value]}}]]
+   [:label.field [:span [i18n/k :admin/jump-after]]
     [:input {:type "number" :min 1 :max 50 :value (str (:jump-after form))
              :on {:input [:form :jump-after :event/number]}}]]
    [:label.check
     [:input {:type "checkbox" :checked (boolean (:comments-open form)) :on {:change [:form :comments-open :event/checked]}}]
-    " Comments open"]
-   [:button.primary {:type "submit"} "Save"]
+    " " [i18n/k :admin/comments-open]]
+   [:button.primary {:type "submit"} [i18n/k :admin/save]]
    [:div.setup
-    [:h3 "Set up"]
-    [:p (if (:turnstile overview) "✓ Turnstile checks comments for bots." "✗ No Turnstile: every comment waits for you.")]
-    [:p (if (:push overview) "✓ Visitors can follow: new videos come as notifications." "✗ No key for notifications: nobody can follow.")]
-    [:p (if (:media-origin overview) (str "✓ Videos come from " (:media-origin overview) ".")
-            "✗ Videos come through the Worker: fine to start, a media domain is cheaper when busy.")]]])
+    [:h3 [i18n/k :admin/setup]]
+    [:p [i18n/k (if (:turnstile overview) :admin/turnstile-on :admin/turnstile-off)]]
+    [:p [i18n/k (if (:push overview) :admin/push-on :admin/push-off)]]
+    [:p (if (:media-origin overview)
+          [i18n/k :admin/media-on {:origin (:media-origin overview)}]
+          [i18n/k :admin/media-off])]]])
 
-(def tabs [[:pieces "Videos"] [:comments "Comments"] [:partners "Partners"] [:followers "Followers"] [:settings "Settings"]])
+(def tabs [[:pieces :admin/tab-videos] [:comments :admin/tab-comments] [:partners :admin/tab-partners]
+           [:followers :admin/tab-followers] [:settings :admin/tab-settings]])
 
 (defn- view
   [{:keys [token tab overview message] :as state}]
   [:main.admin
    (if-not token
      [:div.login
-      [:h1 "Admin"]
-      [:p "Open the admin link Claude gave you (it ends in #key=…). It is the key to this page: keep it to yourself."]
+      [:h1 [i18n/k :admin/title]]
+      [:p [i18n/k :admin/login]]
       (when message [:p.error message])]
      [:div
       [:header
-       [:h1 (or (not-empty (get-in overview [:settings :name])) (:domain overview) "Admin")]
-       [:a.small {:href "/" :target "_blank"} "View site"]]
+       [:h1 (or (not-empty (get-in overview [:settings :name])) (:domain overview) [i18n/k :admin/title])]
+       [:a.small {:href "/" :target "_blank"} [i18n/k :admin/view-site]]]
       [:nav (for [[k label] tabs]
-              [:button {:class (when (= k tab) "active") :on {:click [:tab k]}} label])]
+              [:button {:class (when (= k tab) "active") :on {:click [:tab k]}} [i18n/k label]])]
       (when message [:p.error message])
       (case tab
         :pieces (pieces-tab state)
@@ -215,7 +232,8 @@
         :settings (settings-tab state))])])
 
 (defn- render! []
-  (replicant/render (js/document.getElementById "app") (view @!state)))
+  (replicant/render (js/document.getElementById "app") (view @!state)
+                    {:alias-data {:dictionary (:dictionary @!state)}}))
 
 (defn- event-value
   [k ^js e]
@@ -241,6 +259,7 @@
       (.setItem js/localStorage "creajump:admin" key)
       (.replaceState js/history nil "" "/admin"))
     (swap! !state assoc :token (or key (.getItem js/localStorage "creajump:admin"))))
+  (load-language! nil)
   (render!)
   (when (token) (refresh!)))
 

@@ -30,7 +30,8 @@
     (testing "refusals say what to send"
       (is (re-find #"whole number from 1 to 50" (:error (execute! s {:command/type :site/configure :settings {:jump-after 0}}))))
       (is (re-find #"There is no setting colour" (:error (execute! s {:command/type :site/configure :settings {:colour "red"}}))))
-      (is (re-find #"one of de, en" (:error (execute! s {:command/type :site/configure :settings {:language "fr"}})))))))
+      (is (re-find #"one of ar, bn, de, en" (:error (execute! s {:command/type :site/configure :settings {:language "xx"}}))))
+      (is (re-find #"colour like" (:error (execute! s {:command/type :site/configure :settings {:accent "red"}})))))))
 
 (deftest pieces
   (let [s (fresh)]
