@@ -70,20 +70,31 @@
                                     (update :poster #(absolute url %))))
                               pieces)))))
 
+(defn- with-max-age
+  "A feed from the cache with its own max-age again: on a cache hit
+   Cloudflare puts in the zone's Browser Cache TTL (4 hours unless the
+   creator changed it), and a returning visitor would then miss new
+   videos for that long."
+  [^js cached]
+  (let [response (js/Response. (.-body cached) cached)]
+    (.set (.-headers response) "cache-control" (str "public, max-age=" feed-max-age))
+    response))
+
 (defn- feed
   [^js request ^js env ^js ctx ^js url]
   (let [^js cache (.-default js/caches)
         key (js/Request. (.-href url))]
     (.then (.match cache key)
            (fn [cached]
-             (or cached
-                 (.then (stub/ask env "feed" {:after (.get (.-searchParams url) "after")})
-                        (fn [answer]
-                          (let [domain (partners/own-domain (:settings answer) url)
-                                response (http/json 200 (absolute-feed url (feed-body env answer domain))
-                                                    (merge http/open {"cache-control" (str "public, max-age=" feed-max-age)}))]
-                            (.waitUntil ctx (.put cache key (.clone response)))
-                            response))))))))
+             (if cached
+               (with-max-age cached)
+               (.then (stub/ask env "feed" {:after (.get (.-searchParams url) "after")})
+                      (fn [answer]
+                        (let [domain (partners/own-domain (:settings answer) url)
+                              response (http/json 200 (absolute-feed url (feed-body env answer domain))
+                                                  (merge http/open {"cache-control" (str "public, max-age=" feed-max-age)}))]
+                          (.waitUntil ctx (.put cache key (.clone response)))
+                          response))))))))
 
 (def comment-body-limit 4096)
 
