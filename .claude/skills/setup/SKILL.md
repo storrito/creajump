@@ -23,9 +23,10 @@ Check, and install what is missing (ask before installing system packages):
 
 ## 1. Ask the creator, in one message
 
-1. The site's name (shown on the site) and their handle (like `@ana.daily`)
+1. The site's name (shown on the site) and their handle (like `ana.daily`; the site stores it without the @)
 2. Which address: a new domain to buy (recommended: short, their name), a domain they
-   already own, or a subdomain of one they own (like `videos.example.com`)
+   already own, a subdomain of one they own (like `videos.example.com`), or no domain
+   for now (a free `…workers.dev` address; a domain can follow later)
 3. The country they live in (for the legal pages) and the site's language (English
    or German; others can be added)
 
@@ -34,11 +35,17 @@ Everything runs on Cloudflare's free plan.
 ## 2. Cloudflare account
 
 - No account yet: they sign up at https://dash.cloudflare.com/sign-up (free).
-- `npx wrangler login` opens the browser; they allow it.
-- R2 (the video storage) has to be switched on once in the dashboard: R2 Object
-  Storage → Purchase / Enable. It asks for a payment method even for the free tier
-  (10 GB storage and the reads of about a million views a month are free; leaving
-  R2 costs nothing, there are no download fees).
+- R2 (the video storage) needs a payment method on the account, even for its free
+  tier (10 GB storage and the reads of about a million views a month are free; there
+  are no download fees). The creator adds a card: Manage Account → Billing → Payment
+  methods. With the card on file, creating the bucket in step 4 switches R2 on by
+  itself; nothing else to click. If the bucket create fails with code 10042, R2 still
+  has to be switched on: Dashboard → R2 Object Storage → Enable.
+- `npx wrangler login` opens the browser; they allow it. `npx wrangler whoami` shows
+  the account id, which some steps below need (`<account id>`).
+- Some steps call Cloudflare's API with the same login:
+  `TOKEN=$(npx wrangler auth token | tail -1)` and
+  `-H "authorization: Bearer $TOKEN"` on `https://api.cloudflare.com/client/v4/…`.
 
 ## 3. Domain
 
@@ -54,6 +61,15 @@ The domain has to be a zone in this Cloudflare account.
   nameservers at their current registrar to the two Cloudflare shows. It is active
   when the dashboard says so (minutes to hours); check with
   `dig NS <domain> +short`.
+
+- **No domain for now**: the site answers at `https://creajump.<subdomain>.workers.dev`.
+  If the account has no workers.dev subdomain yet, pick one with the creator (their
+  handle works; it must be free on all of Cloudflare) and set it:
+  `curl -s -X PUT …/accounts/<account id>/workers/subdomain -d '{"subdomain":"<name>"}'`
+  (with the token and `content-type: application/json`). A new subdomain needs a few
+  minutes before it answers (until then: TLS handshake errors). Skip step 5: the
+  videos go through the Worker (`"media": ""`), fine for a start. Use the
+  workers.dev host as the domain in steps 7 and 9, and `"domains": []` in `site.json`.
 
 Note the zone id (the domain's Overview page, right column, "Zone ID"): step 5 needs it.
 
@@ -106,9 +122,17 @@ them to keep the key private: whoever has it can change the site.
 
 ## 7. Spam protection for comments (Turnstile, free)
 
-The creator (or you, with their dashboard open): Dashboard → Turnstile → Add widget →
-name "creajump", hostname the domain, mode "Managed" → Create. It shows a site key and
-a secret key.
+Create the widget through the API (the login has the permission for it):
+
+```sh
+curl -s -X POST "https://api.cloudflare.com/client/v4/accounts/<account id>/challenges/widgets" \
+  -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"name":"creajump","domains":["<domain>"],"mode":"managed"}'
+```
+
+The answer holds `sitekey` and `secret` (keep the secret out of the chat and out of
+files that get committed; pipe it straight into the command below). If the call is
+refused: Dashboard → Turnstile → Add widget, same name, hostname and mode.
 
 - Site key → `"turnstileSiteKey"` in `site.json`
 - Secret key → `npx wrangler secret put TURNSTILE_SECRET --name <worker>`
