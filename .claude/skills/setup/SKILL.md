@@ -13,6 +13,24 @@ order. Do every step you can yourself; stop only for what only the creator can d
 Keep the creator informed in short, plain sentences. No jargon without a one-line
 explanation. Say what it costs before anything that costs money.
 
+## Guiding through Cloudflare's dashboard
+
+Assume the creator has never used Cloudflare. Its dashboard is full of technical words,
+so walk them through it one step at a time: what to open, where to click, what to type,
+then wait until they say it is done. Check the result yourself where you can
+(`npx wrangler whoami`, `npx wrangler r2 bucket list`) before the next step.
+
+If you can use their browser (Claude in Chrome, tools named `mcp__claude-in-chrome__*`),
+offer to do the clicking: open each page in a new tab of their Chrome, go to the right
+place and fill in what is not secret. In Claude Code without those tools, tell the
+creator once that if they have the Claude in Chrome extension they can restart with
+`claude --chrome` and you will click through the dashboard for them; otherwise go on by
+text.
+
+Never type a password, a card number, a security code or a one-time code, and never
+click the final button that pays or accepts terms. Take them to that field or button,
+say what it is for, and let the creator do it. Then go on.
+
 ## 0. Tools
 
 Check, and install what is missing (ask before installing system packages):
@@ -34,14 +52,21 @@ Everything runs on Cloudflare's free plan.
 
 ## 2. Cloudflare account
 
-- No account yet: they sign up at https://dash.cloudflare.com/sign-up (free).
-- R2 (the video storage) has to be switched on once by the creator, with a payment
-  method, even for its free tier (10 GB storage and the reads of about a million
-  views a month are free; there are no download fees): add a card (Manage Account →
-  Billing → Payment methods), then Dashboard → R2 Object Storage → Enable. Until then
-  creating the bucket in step 4 fails with code 10042.
-- `npx wrangler login` opens the browser; they allow it. `npx wrangler whoami` shows
-  the account id, which some steps below need (`<account id>`).
+Go through these one at a time, as described in "Guiding through Cloudflare's dashboard".
+
+1. **Sign up** (skip if they have an account): https://dash.cloudflare.com/sign-up. The
+   creator types their email and a new password, then confirms the email Cloudflare
+   sends. Free; the free plan is all the site needs.
+2. **Add a card**: Manage Account → Billing → Payment methods. Explain first: R2, the
+   video storage, asks for one even for its free tier (10 GB storage and the reads of
+   about a million views a month are free; there are no download fees). Nothing is
+   charged below that.
+3. **Switch on R2**: R2 Object Storage in the dashboard's menu → Enable (the free tier
+   is the default). Until this is done, creating the bucket in step 4 fails with
+   code 10042.
+4. **Let this computer in**: `npx wrangler login` opens Cloudflare in the browser; the
+   creator checks it is their account and clicks Allow. `npx wrangler whoami` then
+   shows the account id, which some steps below need (`<account id>`).
 - Some steps call Cloudflare's API with the same login:
   `TOKEN=$(npx wrangler auth token | tail -1)` and
   `-H "authorization: Bearer $TOKEN"` on `https://api.cloudflare.com/client/v4/…`.
@@ -51,8 +76,8 @@ Everything runs on Cloudflare's free plan.
 The domain has to be a zone in this Cloudflare account.
 
 - **New domain**: Dashboard → Domain Registration → Register Domains. Cloudflare sells
-  at cost (a .com is about 10 US$ a year). The creator searches, pays, done: it is a
-  zone in the account at once.
+  at cost (a .com is about 10 US$ a year). Search the names with the creator, tell the
+  price, and let them confirm and pay. It is a zone in the account at once.
 - **A domain they own elsewhere** (also for a subdomain of it): Dashboard → Add a
   domain → Free plan. Cloudflare copies the DNS records it finds. Go through the list
   with the creator before switching: email (MX, SPF/TXT records) and any existing

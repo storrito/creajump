@@ -5,24 +5,28 @@ to you and nobody can ban you from it.
 
 ## Get your own site
 
-1. Open a free Cloudflare account at https://dash.cloudflare.com/sign-up. Add a card
-   and switch on R2, the video storage. R2 asks for a card even on its free tier.
-2. Give your coding agent this prompt, in Claude Code, Codex or any other agent that
-   can run commands on your computer:
+Paste this prompt into Claude Code, Codex or another coding agent that can run commands
+on your computer:
 
 ```
 Set up my own video site with creajump: https://github.com/storrito/creajump
-Clone it, read its CLAUDE.md and follow the setup step by step.
+Clone it, read its CLAUDE.md and guide me through the setup step by step.
+I may not have a Cloudflare account yet.
 ```
 
-That's it. Plan about an hour. The agent goes through
-[the setup](.claude/skills/setup/SKILL.md) with you. It sets up an address, your own
-domain or a free workers.dev one to start with, then storage, spam protection,
-notifications, your legal pages and your first video. It stops only for what you have to
-do yourself, like paying or signing in.
+You don't need to know Cloudflare. The agent walks you through it one step at a time,
+from opening the account to your first video. It does what it can itself and stops only
+for what you have to do: signing up, typing your password and your card, and saying yes
+before anything costs money.
 
-After that you tell it "publish this video", "move my TikTok videos over" or "update the
-site".
+If you use Claude Code with the Claude in Chrome extension, start it with
+`claude --chrome`. Then Claude opens the Cloudflare pages in your browser and clicks
+through them for you, and you only type your password and your card.
+
+Plan about an hour. You end up with your site on your own domain, or on a free
+workers.dev address to start with, plus spam protection, notifications, your legal pages
+and your first video. After that you tell the agent "publish this video", "move my
+TikTok videos over" or "update the site".
 
 ## Why
 
