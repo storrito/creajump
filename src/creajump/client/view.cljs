@@ -127,13 +127,23 @@
    [:a {:href "/privacy"} [i18n/k :privacy]]])
 
 (defn- end-card
-  [{:keys [site]}]
-  [:section.slot.end {:replicant/key "end"}
-   [:div.end-text
-    (avatar site)
-    [:p [i18n/k :end]]
-    [:button.primary {:on {:click [:open :follow]}} [i18n/k :follow]]
-    (legal-links)]])
+  "After the last video: where the visitor goes next (the jump happens
+   by itself, see `creajump.client/jump-at-end!`), or, without partners,
+   the end with Follow."
+  [{:keys [site end-jump partners]}]
+  (if end-jump
+    (let [partner (some #(when (= end-jump (:domain %)) %) partners)]
+      [:section.slot.end.end-jump {:replicant/key "end"}
+       [:button.end-text {:on {:click [:partner end-jump]}}
+        [:span.end-next [i18n/k :next-creator] " →"]
+        [:strong {:dir "auto"} (or (not-empty (:name partner)) end-jump)]
+        [:span.end-domain end-jump]]])
+    [:section.slot.end {:replicant/key "end"}
+     [:div.end-text
+      (avatar site)
+      [:p [i18n/k :end]]
+      [:button.primary {:on {:click [:open :follow]}} [i18n/k :follow]]
+      (legal-links)]]))
 
 (defn- arrival-card
   "For a moment after a jump: whose site this is now, so the visitor

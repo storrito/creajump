@@ -189,6 +189,48 @@
       (net/beacon! (net/site-url (partner-origin domain) "/api/visits") {:via (own-domain) :views counted}))
     (reset! !counts {:views {} :likes {} :partner-views {} :returned nil})))
 
+(defn- go-to-partner!
+  [domain path]
+  (when domain
+    ;; when the visitor comes back, that partner sent them back
+    (.setItem js/sessionStorage "creajump:left-to" domain)
+    (flush-counts!)
+    (set! (.-href js/location) (str (partner-origin domain) path (if (str/includes? path "?") "&" "?")
+                                    "from=" (js/encodeURIComponent (or (own-domain) ""))))))
+
+(defn- end-target
+  "Where the end of the feed leads: a partner by weight, not the one the
+   visitor just came from when there is another. Drawn once per page
+   view, so the end card can name it."
+  [{:keys [partners from]}]
+  (jump/pick (jump/weights (map :domain partners) (into {} (map (juxt :domain :received)) partners))
+             (js/Math.random) from))
+
+(def end-jump-delay
+  "How long the end card shows where the visitor is going, in ms."
+  900)
+
+(defn- jump-at-end!
+  "Past the last video the visitor goes on to a partner instead of
+   meeting a dead end. Only once everything is loaded, and only if they
+   are still at the end after a moment (they may scroll back up)."
+  []
+  (let [{:keys [current more? end-jump] :as state} @!state]
+    (when (and end-jump (not more?) (= current (count (visible state))))
+      (js/setTimeout (fn []
+                       (when (= current (:current @!state))
+                         (go-to-partner! end-jump "/")))
+                     end-jump-delay))))
+
+(defn- back-from-end!
+  "Back from a partner, the browser may restore this page as it was
+   left, at the end: show the last video again instead of jumping on."
+  []
+  (let [state @!state]
+    (when (= (:current state) (count (visible state)))
+      (when-let [^js el (feed-element)]
+        (set! (.-scrollTop el) (* (dec (:current state)) (.-clientHeight el)))))))
+
 (defn- current-from-scroll!
   []
   (when-let [^js el (feed-element)]
@@ -198,7 +240,8 @@
         (swap! !state assoc :current i :paused? false)
         (seen! i)
         (prepare-around!)
-        (load-more!)))))
+        (load-more!)
+        (jump-at-end!)))))
 
 (defn- scroll-to!
   [i]
@@ -214,15 +257,6 @@
     (or (some #(when (= :partner (:kind %)) (:domain %)) ahead)
         (jump/pick (jump/weights (map :domain partners) (into {} (map (juxt :domain :received)) partners))
                    (js/Math.random) nil))))
-
-(defn- go-to-partner!
-  [domain path]
-  (when domain
-    ;; when the visitor comes back, that partner sent them back
-    (.setItem js/sessionStorage "creajump:left-to" domain)
-    (flush-counts!)
-    (set! (.-href js/location) (str (partner-origin domain) path (if (str/includes? path "?") "&" "?")
-                                    "from=" (js/encodeURIComponent (or (own-domain) ""))))))
 
 (defn- go-back!
   []
@@ -372,7 +406,7 @@
                      (fn [] (when (= "hidden" (.-visibilityState js/document)) (flush-counts!))))
   (.addEventListener js/window "pagehide" flush-counts!)
   ;; a page the back button restores from the cache runs no code again
-  (.addEventListener js/window "pageshow" (fn [^js e] (when (.-persisted e) (returned!)))))
+  (.addEventListener js/window "pageshow" (fn [^js e] (when (.-persisted e) (returned!) (back-from-end!)))))
 
 (defn- arrival!
   "Where the visitor came from: kept for the session, taken out of the
@@ -404,6 +438,7 @@
   [body]
   (swap! !state merge {:site (:site body) :pieces (:pieces body) :partners (:partners body)
                        :more? (= 50 (count (:pieces body))) :loaded? true})
+  (swap! !state #(assoc % :end-jump (end-target %)))
   (when-let [n (not-empty (get-in body [:site :name]))] (set! (.-title js/document) n))
   (follow/start! !state (get-in body [:site :push]))
   (seen! 0)

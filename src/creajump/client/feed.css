@@ -109,6 +109,10 @@ a { color: inherit; }
 .toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); z-index: 20; background: rgba(0,0,0,.8);
          border-radius: 999px; padding: 8px 14px; font-size: 13px; }
 .end .primary { background: var(--accent); color: #fff; }
+.end-jump .end-text { gap: 6px; padding: 24px 32px; border: 0; border-radius: 18px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.end-next { font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+.end-jump strong { font-size: 30px; }
+.end-domain { font-size: 14px; opacity: .7; }
 
 /* After a jump: whose site this is now, for a moment. */
 .arrival { position: fixed; z-index: 6; top: 50%; left: 50%; transform: translate(-50%, -50%);
