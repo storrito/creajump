@@ -35,12 +35,11 @@ Everything runs on Cloudflare's free plan.
 ## 2. Cloudflare account
 
 - No account yet: they sign up at https://dash.cloudflare.com/sign-up (free).
-- R2 (the video storage) needs a payment method on the account, even for its free
-  tier (10 GB storage and the reads of about a million views a month are free; there
-  are no download fees). The creator adds a card: Manage Account → Billing → Payment
-  methods. With the card on file, creating the bucket in step 4 switches R2 on by
-  itself; nothing else to click. If the bucket create fails with code 10042, R2 still
-  has to be switched on: Dashboard → R2 Object Storage → Enable.
+- R2 (the video storage) has to be switched on once by the creator, with a payment
+  method, even for its free tier (10 GB storage and the reads of about a million
+  views a month are free; there are no download fees): add a card (Manage Account →
+  Billing → Payment methods), then Dashboard → R2 Object Storage → Enable. Until then
+  creating the bucket in step 4 fails with code 10042.
 - `npx wrangler login` opens the browser; they allow it. `npx wrangler whoami` shows
   the account id, which some steps below need (`<account id>`).
 - Some steps call Cloudflare's API with the same login:
