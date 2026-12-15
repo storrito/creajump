@@ -80,11 +80,12 @@
   [_state {:keys [kind site domain piece]}]
   [:div.caption
    (if (= :own kind)
-     [:strong (if (seq (:handle site)) (str "@" (:handle site)) (or (not-empty (:name site)) (:domain site)))]
+     [:strong {:dir "auto"} (if (seq (:handle site)) (str "@" (:handle site)) (or (not-empty (:name site)) (:domain site)))]
      [:button.partner-name {:on {:click [:partner domain "/"]}}
       [:span.badge [i18n/k :from-partner]]
       [:strong (or (not-empty (:name site)) domain)] [:span.domain (str " · " domain " →")]])
-   (when (seq (:caption piece)) [:p (:caption piece)])])
+   ;; dir auto: a caption reads in its own direction, whatever the page's
+   (when (seq (:caption piece)) [:p {:dir "auto"} (:caption piece)])])
 
 (defn- accent
   "A site's accent colour as the CSS variable the buttons use, or nil for
@@ -152,8 +153,8 @@
 (defn- comment-item
   [{:keys [id name body]}]
   [:li.comment {:replicant/key id}
-   [:strong name]
-   [:p body]
+   [:strong {:dir "auto"} name]
+   [:p {:dir "auto"} body]
    [:button.link {:on {:click [:report id]}} [i18n/k :report]]])
 
 (defn- notice-text
@@ -230,7 +231,7 @@
   [:div.sheet-body
    [:div.about (avatar site)
     [:div [:strong (or (not-empty (:name site)) (:domain site))]
-     (when (seq (:bio site)) [:p (:bio site)])]]
+     (when (seq (:bio site)) [:p {:dir "auto"} (:bio site)])]]
    (follow-part state)
    (when notice [:p.notice (notice-text notice)])
    (keep-part state)
