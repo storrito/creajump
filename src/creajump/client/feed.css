@@ -63,6 +63,9 @@ a { color: inherit; }
 }
 .back { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 10px; z-index: 5; font-size: 13px;
         background: rgba(0,0,0,.55); border-radius: 999px; padding: 6px 12px; }
+/* After a jump the back link takes the top left; on a narrow phone it would
+   cover the sound button, so that moves below it. */
+.back ~ .feed .sound { top: calc(52px + env(safe-area-inset-top)); }
 
 .end { display: grid; place-items: center; }
 .end-text { text-align: center; display: grid; justify-items: center; gap: 8px; }
