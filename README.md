@@ -36,10 +36,10 @@ you are or what you meant. It matches a pattern and acts. An appeal takes days, 
 anyone answers it.
 
 Big accounts aren't safe either. In January 2026 Dylan Page, "News Daddy", one of the
-largest news creators on TikTok, said he was stepping away from the app after it had
-tried to ban his account for good, for reasons he still didn't know
-([Digiday](https://digiday.com/media/tiktok-moderation-has-pushed-some-news-creators-to-the-limit),
-[IBTimes](https://www.ibtimes.co.uk/why-news-daddy-dylan-page-leaving-tiktok-war-platform-that-should-ally-1768509)).
+largest news creators on TikTok with over 18 million followers, stepped away from the
+app. He cited growing censorship and falling views: "Sometimes I feel like I'm at war
+with the platform that is supposed to be my ally"
+([Digiday](https://digiday.com/media/tiktok-moderation-has-pushed-some-news-creators-to-the-limit)).
 If it can happen to him, it can happen to anyone.
 
 A website of your own fixes the part that hurts most. Your domain points where you say.
