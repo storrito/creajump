@@ -32,7 +32,7 @@
                 "domain is the site's own domain, like example.com.")
       :language (when-not (contains? languages/codes v)
                   (str "language is one of " (str/join ", " (sort languages/codes)) "."))
-      :colour (when-not (and (string? v) (re-matches #"|#[0-9a-fA-F]{6}" v))
+      :colour (when-not (and (string? v) (re-matches #"(?:#[0-9a-fA-F]{6})?" v))
                 (str (name k) " is a colour like #ff3b1f, or empty for the default."))
       :count (when-not (and (int? v) (<= min v max))
                (str (name k) " is a whole number from " min " to " max "."))

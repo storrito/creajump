@@ -27,6 +27,11 @@
              (map :settings (:events (execute! s {:command/type :site/configure :settings {:jump-after 3 :name "Ana"}})))))
       (is (= [] (:events (execute! s {:command/type :site/configure :settings {:jump-after 3}}))))
       (is (= 3 (:jump-after (site/settings-of (.-sql s))))))
+    (testing "a colour and a language other than English"
+      (is (nil? (:error (execute! s {:command/type :site/configure :settings {:accent "#2b4bff" :language "ur"}}))))
+      (is (= "#2b4bff" (:accent (site/settings-of (.-sql s)))))
+      (is (= "ur" (:language (site/settings-of (.-sql s)))))
+      (is (nil? (:error (execute! s {:command/type :site/configure :settings {:accent ""}})))))
     (testing "refusals say what to send"
       (is (re-find #"whole number from 1 to 50" (:error (execute! s {:command/type :site/configure :settings {:jump-after 0}}))))
       (is (re-find #"There is no setting colour" (:error (execute! s {:command/type :site/configure :settings {:colour "red"}}))))
