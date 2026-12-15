@@ -14,6 +14,8 @@
    :comment [:path {:d "M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4.5 3.5V17H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"}]
    :share [:path {:d "M14 4l7 7-7 7v-4c-5 0-8.5 1.5-11 5 1-5 4-10 11-11V4z"}]
    :plus [:path {:d "M12 5v14M5 12h14" :stroke "currentColor" :stroke-width "2.5" :fill "none" :stroke-linecap "round"}]
+   :up [:path {:d "M6 15l6-6 6 6" :stroke "currentColor" :stroke-width "2.4" :fill "none" :stroke-linecap "round" :stroke-linejoin "round"}]
+   :down [:path {:d "M6 9l6 6 6-6" :stroke "currentColor" :stroke-width "2.4" :fill "none" :stroke-linecap "round" :stroke-linejoin "round"}]
    :sound [:path {:d "M4 9h4l5-4v14l-5-4H4zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" :stroke "currentColor" :stroke-width "2" :fill "none"}]})
 
 (defn- icon
@@ -228,6 +230,17 @@
         :follow (follow-sheet state)
         nil)]]))
 
+(defn- nav
+  "Up and down buttons, shown where there is a mouse: scrolling one video
+   at a time is not obvious on a desktop (the same buttons as nchat's
+   review feed)."
+  [{:keys [current shown language]}]
+  (let [t #(words/t language %)
+        i (or current 0)]
+    [:nav.nav {:replicant/key "nav" :aria-label (t :nav)}
+     [:button.nav-button {:on {:click [:previous]} :disabled (<= i 0) :aria-label (t :previous)} (icon :up)]
+     [:button.nav-button {:on {:click [:next]} :disabled (>= i (count shown)) :aria-label (t :next)} (icon :down)]]))
+
 (defn page
   "The page; `shown` is what each visible slot shows, from
    `creajump.client/visible`."
@@ -239,9 +252,10 @@
        (not loaded?) [:div.loading]
        failed? [:div.message (words/t (:language state) :failed)]
        (empty? pieces) [:div.message (words/t (:language state) :empty)]
-       :else [:div.feed
-              (concat
-               (map-indexed (fn [i s] (slot-view state i s)) shown)
-               [(end-card state)])])
+       :else (list [:div.feed {:replicant/key "feed"}
+                    (concat
+                     (map-indexed (fn [i s] (slot-view state i s)) shown)
+                     [(end-card state)])]
+                   (nav state)))
      (sheet state)
      (when toast [:div.toast (words/t (:language state) toast)])]))
