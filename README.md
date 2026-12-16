@@ -110,8 +110,8 @@ the real numbers.
 We're the small team behind [Storrito](https://storrito.com) and
 [storrito.ai](https://storrito.ai), which help creators make and post videos for
 Instagram and TikTok. We don't think you should leave those apps. We think you shouldn't
-depend on them alone. Every feed has a small "storrito" link under its buttons, which is
-how people find this project. You're free to remove it.
+depend on them alone. Every feed has a small "creajump" link under its buttons, which is
+how visitors find this project to make a site of their own. You're free to remove it.
 
 ## For developers and coding agents
 

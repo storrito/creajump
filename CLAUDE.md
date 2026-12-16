@@ -67,11 +67,11 @@ the site. Never replace it on a running site: with a new key every follower has 
 follow again. Keep the copy in `.site.env`, and tell the creator to keep one in their
 password manager.
 
-## The storrito link
+## The creajump link
 
-The small "storrito" link under the buttons on the right is how this free project is
-found. A creator may remove it (`storrito-link` in `src/creajump/client/view.cljs`);
-do it when they ask, without arguing.
+The small "creajump" link under the buttons on the right (to creajump.com) is how this
+free project is found. A creator may remove it (`credit-link` in
+`src/creajump/client/view.cljs`); do it when they ask, without arguing.
 
 ## How it is built
 

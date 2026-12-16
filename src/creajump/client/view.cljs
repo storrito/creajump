@@ -5,9 +5,10 @@
   (:require [clojure.string :as str]
             [creajump.i18n :as i18n]))
 
-(def storrito-link
-  "The small credit under the controls. A creator may take it out."
-  "https://storrito.ai/?ref=creajump")
+(def credit-link
+  "The small credit under the controls: how visitors find creajump to make
+   a site of their own. A creator may take it out."
+  "https://creajump.com/?ref=feed")
 
 (def ^:private icons
   {:heart [:path {:d "M12 21s-7.5-4.6-9.6-9.2C.9 8.5 3 5 6.4 5c2.1 0 3.5 1.2 4.3 2.4h2.6C14.1 6.2 15.5 5 17.6 5 21 5 23.1 8.5 21.6 11.8 19.5 16.4 12 21 12 21z"}]
@@ -60,7 +61,7 @@
      (when own?
        [:button.control {:on {:click [:share (:id piece)]} :aria-label (t :share)}
         (icon :share) [:span [i18n/k :share]]])
-     [:a.credit {:href storrito-link :target "_blank" :rel "noopener"} "storrito"]]))
+     [:a.credit {:href credit-link :target "_blank" :rel "noopener"} "creajump"]]))
 
 (defn- video
   [i piece near?]
