@@ -1,16 +1,23 @@
 (ns creajump.admin
   "The creator's page at /admin: post videos (from the phone too),
    change captions, look after comments and partners, see who follows,
-   and the site's settings, in the creator's language. The admin token is its key: the setup gives the
-   creator a link /admin#key=<token> once, the browser keeps it."
+   the site's settings and the team, in the creator's language. Each
+   member logs in with a passkey (`creajump.admin.access`); the browser
+   keeps the login's token, which lasts 30 days after its last use. An
+   invite link, /admin#invite=<code>, opens the welcome page."
   (:require [clojure.string :as str]
+            [creajump.admin.access :as access]
+            [creajump.admin.passkey :as passkey]
             [creajump.admin.upload :as upload]
             [creajump.i18n :as i18n]
             [creajump.languages :as languages]
             [replicant.dom :as replicant]))
 
-(defonce !state (atom {:tab :pieces :token nil :overview nil :comments nil :uploads [] :message nil
-                       :language nil :dictionary i18n/english}))
+(defonce !state (atom {:tab :pieces :token nil :me nil :overview nil :comments nil :uploads [] :message nil
+                       :language nil :dictionary i18n/english :new-invite {:role "publisher"}}))
+
+(def ^:private token-key "creajump:admin")
+(def ^:private no-offer-key "creajump:admin-no-device-offer")
 
 (defn- t [k & [params]] (i18n/t (:dictionary @!state) k params))
 
@@ -24,7 +31,30 @@
     (when (not= code (:language @!state))
       (.then (i18n/fetch-words code) (fn [words] (swap! !state merge (i18n/use! code words)))))))
 
-(defn- fail! [^js e] (swap! !state assoc :message (.-message e)))
+(defn- logged-out!
+  "This device is logged out: by its member, or because the login
+   ended (`message`)."
+  [message]
+  (.removeItem js/localStorage token-key)
+  (swap! !state assoc :token nil :me nil :overview nil :team nil :tab :pieces :busy? false :message message))
+
+(defn- fail!
+  [^js e]
+  (if (= 401 (.-status e))
+    (logged-out! (t :admin/logged-out))
+    (swap! !state assoc :busy? false :message (.-message e))))
+
+(defn- passkey-fail!
+  "A passkey step failed: in the browser (cancelled, already there) or
+   at the site."
+  [^js e]
+  (cond
+    (passkey/problem e) (swap! !state assoc :busy? false :message (t (passkey/problem e)))
+    ;; logged in, and the login ended meanwhile
+    (and (= 401 (.-status e)) (token)) (fail! e)
+    (= 410 (.-status e)) (swap! !state assoc :busy? false :message (t :admin/invite-gone))
+    ;; not logged in yet: the site's own reason, like an unknown passkey
+    :else (swap! !state assoc :busy? false :message (.-message e))))
 
 (defn- refresh!
   []
@@ -32,10 +62,100 @@
       (.then (fn [overview]
                (swap! !state assoc :overview overview :form (:settings overview))
                (load-language! (get-in overview [:settings :language]))))
-      (.catch (fn [^js e]
-                (if (re-find #"admin token" (.-message e))
-                  (swap! !state assoc :token nil :message (t :admin/bad-key))
-                  (fail! e))))))
+      (.catch fail!)))
+
+(defn- load-team!
+  []
+  (when (= "owner" (get-in @!state [:me :member :role]))
+    (-> (upload/api (token) "GET" "team" nil)
+        (.then (fn [team] (swap! !state assoc :team team)))
+        (.catch fail!))))
+
+(defn- load-me!
+  []
+  (-> (upload/api (token) "GET" "me" nil)
+      (.then (fn [me]
+               (swap! !state assoc :me me)
+               (when (= :team (:tab @!state)) (load-team!))))
+      (.catch fail!)))
+
+(defn- logged-in!
+  "A new login's token: kept by the browser, then the page loads."
+  [token]
+  (.setItem js/localStorage token-key token)
+  (swap! !state assoc :token token :busy? false :message nil)
+  (.then (passkey/this-device?) #(swap! !state assoc :device? %))
+  (load-me!)
+  (refresh!))
+
+(defn- log-in!
+  []
+  (swap! !state assoc :busy? true :message nil)
+  (let [!credential (atom nil)]
+    (-> (upload/api nil "POST" "auth/login-options" {})
+        (.then (fn [{:keys [options]}] (passkey/get! options)))
+        (.then (fn [credential]
+                 (reset! !credential credential)
+                 (upload/api nil "POST" "auth/finish" {:credential credential})))
+        (.then (fn [{:keys [token]}]
+                 (logged-in! token)
+                 ;; logged in with a phone's passkey: offer one on this device
+                 (when (and (= "cross-platform" (:authenticatorAttachment @!credential))
+                            (not (.getItem js/localStorage no-offer-key)))
+                   (.then (passkey/this-device?)
+                          (fn [ok?] (when ok? (swap! !state assoc :offer-device? true)))))))
+        (.catch passkey-fail!))))
+
+(defn- register!
+  "A passkey made with the invite on this page."
+  []
+  (swap! !state assoc :busy? true :message nil)
+  (-> (upload/api nil "POST" "auth/register-options" {:code (get-in @!state [:invite :code])})
+      (.then (fn [{:keys [options]}] (passkey/create! options)))
+      (.then (fn [credential] (upload/api nil "POST" "auth/finish" {:credential credential :label (passkey/device-label)})))
+      (.then (fn [{:keys [token]}]
+               (.replaceState js/history nil "" "/admin")
+               (swap! !state dissoc :invite)
+               (logged-in! token)
+               (when (and (passkey/phone?) (not (passkey/standalone?)))
+                 (swap! !state assoc :home-tip? true))))
+      (.catch passkey-fail!)))
+
+(defn- add-device!
+  "A passkey for the logged-in member on this device too."
+  []
+  (swap! !state assoc :busy? true :message nil)
+  (-> (upload/api (token) "POST" "me/passkey-options" {})
+      (.then (fn [{:keys [options]}] (passkey/create! options)))
+      (.then (fn [credential] (upload/api (token) "POST" "auth/finish" {:credential credential :label (passkey/device-label)})))
+      (.then (fn [_]
+               (swap! !state assoc :busy? false :offer-device? false)
+               (load-me!)))
+      (.catch passkey-fail!)))
+
+(defn- load-invite!
+  [code]
+  (swap! !state assoc :invite {:code code :link (.-href js/location)})
+  (-> (upload/api nil "POST" "auth/invite" {:code code})
+      (.then (fn [info] (swap! !state assoc-in [:invite :info] info)))
+      (.catch (fn [_] (swap! !state assoc-in [:invite :error] true)))))
+
+(defn- team-call!
+  "A change to the team, then the team read again."
+  [method path body]
+  (swap! !state assoc :message nil)
+  (-> (upload/api (token) method path body)
+      (.then (fn [_] (load-team!) (load-me!)))
+      (.catch fail!)))
+
+(defn- create-invite!
+  []
+  (let [{:keys [name role]} (:new-invite @!state)]
+    (-> (upload/api (token) "POST" "team/invites" {:name name :role (or role "publisher")})
+        (.then (fn [{:keys [link]}]
+                 (swap! !state assoc :created-invite {:link link :name name} :new-invite {:role "publisher"})
+                 (load-team!)))
+        (.catch fail!))))
 
 (defn- load-comments!
   []
@@ -75,7 +195,10 @@
   [[kind & args]]
   (case kind
     :tab (do (swap! !state assoc :tab (first args) :message nil)
-             (when (= :comments (first args)) (load-comments!)))
+             (case (first args)
+               :comments (load-comments!)
+               :team (do (load-team!) (load-me!))
+               nil))
     :files (upload-files! (first args))
     :caption (let [[id text] args] (swap! !state assoc-in [:edits id] text))
     :save-caption (let [id (first args)] (call! "POST" (str "pieces/" id) {:caption (get-in @!state [:edits id])}))
@@ -89,6 +212,35 @@
                 (.then (fn [key] (call! "POST" "settings" {:settings {:avatar key}})))
                 (.catch fail!))
     :save-settings (save-settings!)
+    :log-in (log-in!)
+    :register (register!)
+    :add-device (add-device!)
+    :dismiss (let [k (first args)]
+               (when (= :offer-device? k) (.setItem js/localStorage no-offer-key "1"))
+               (swap! !state assoc k false))
+    :install (when-let [^js prompt (:install @!state)]
+               (.prompt prompt)
+               (swap! !state assoc :install nil :home-tip? false))
+    :log-out (-> (upload/api (token) "POST" "me/logout" {})
+                 (.finally (fn [] (logged-out! nil))))
+    :remove-own-passkey (when (js/confirm (t :admin/confirm-remove-passkey))
+                          (team-call! "POST" (str "me/passkeys/" (first args) "/remove") {}))
+    :invite-form (let [[k v] args] (swap! !state assoc-in [:new-invite k] v))
+    :create-invite (create-invite!)
+    :copy (-> (.writeText js/navigator.clipboard (first args))
+              (.then (fn [] (swap! !state assoc-in [:created-invite :copied?] true)))
+              (.catch (fn [_] nil)))
+    :share (let [[link name] args]
+             (-> (.share js/navigator #js {:url link
+                                           :title (t :admin/invite-title
+                                                     {:site (or (not-empty (get-in @!state [:overview :settings :name]))
+                                                                (.-hostname js/location))})})
+                 (.catch (fn [_] nil))))
+    :set-role (let [[id role] args] (team-call! "POST" (str "team/members/" id "/role") {:role role}))
+    :remove-member (let [[id name] args]
+                     (when (js/confirm (t :admin/confirm-remove-member {:name name}))
+                       (team-call! "POST" (str "team/members/" id "/remove") {})))
+    :cancel-invite (team-call! "POST" (str "team/invites/" (first args) "/cancel") {})
     (js/console.warn "unknown action" (pr-str kind))))
 
 (defn- piece-row
@@ -206,30 +358,39 @@
           [i18n/k :admin/media-on {:origin (:media-origin overview)}]
           [i18n/k :admin/media-off])]]])
 
-(def tabs [[:pieces :admin/tab-videos] [:comments :admin/tab-comments] [:partners :admin/tab-partners]
-           [:followers :admin/tab-followers] [:settings :admin/tab-settings]])
+(defn- tabs
+  "An owner's tabs; a publisher posts videos and looks after comments."
+  [role]
+  (if (= "owner" role)
+    [[:pieces :admin/tab-videos] [:comments :admin/tab-comments] [:partners :admin/tab-partners]
+     [:followers :admin/tab-followers] [:settings :admin/tab-settings] [:team :admin/tab-team]]
+    [[:pieces :admin/tab-videos] [:comments :admin/tab-comments] [:team :admin/tab-you]]))
 
 (defn- view
-  [{:keys [token tab overview message] :as state}]
-  [:main.admin
-   (if-not token
-     [:div.login
-      [:h1 [i18n/k :admin/title]]
-      [:p [i18n/k :admin/login]]
-      (when message [:p.error message])]
-     [:div
-      [:header
-       [:h1 (or (not-empty (get-in overview [:settings :name])) (:domain overview) [i18n/k :admin/title])]
-       [:a.small {:href "/" :target "_blank"} [i18n/k :admin/view-site]]]
-      [:nav (for [[k label] tabs]
-              [:button {:class (when (= k tab) "active") :on {:click [:tab k]}} [i18n/k label]])]
-      (when message [:p.error message])
-      (case tab
-        :pieces (pieces-tab state)
-        :comments (comments-tab state)
-        :partners (partners-tab state)
-        :followers (followers-tab state)
-        :settings (settings-tab state))])])
+  [{:keys [token tab overview message invite me] :as state}]
+  (let [role (get-in me [:member :role])
+        tabs (tabs role)
+        tab (if (some #(= tab (first %)) tabs) tab :pieces)]
+    [:main.admin
+     (cond
+       invite (access/welcome state)
+       (not token) (access/login state)
+       :else
+       [:div
+        [:header
+         [:h1 (or (not-empty (get-in overview [:settings :name])) (:domain overview) [i18n/k :admin/title])]
+         [:a.small {:href "/" :target "_blank"} [i18n/k :admin/view-site]]]
+        (access/offers state)
+        [:nav (for [[k label] tabs]
+                [:button {:class (when (= k tab) "active") :on {:click [:tab k]}} [i18n/k label]])]
+        (when message [:p.error message])
+        (case tab
+          :pieces (pieces-tab state)
+          :comments (comments-tab state)
+          :partners (partners-tab state)
+          :followers (followers-tab state)
+          :settings (settings-tab state)
+          :team (access/team-tab state))])]))
 
 (defn- render! []
   (replicant/render (js/document.getElementById "app") (view @!state)
@@ -253,14 +414,16 @@
      (when (and dom-event (= "submit" (.-type dom-event))) (.preventDefault dom-event))
      (act! (mapv #(if (and (keyword? %) (= "event" (namespace %))) (event-value % dom-event) %) action))))
   (add-watch !state ::render (fn [_ _ _ _] (render!)))
-  (let [hash (.-hash js/location)
-        [_ key] (re-matches #"#key=(.+)" hash)]
-    (when key
-      (.setItem js/localStorage "creajump:admin" key)
+  (.addEventListener js/window "beforeinstallprompt"
+                     (fn [^js e] (.preventDefault e) (swap! !state assoc :install e)))
+  (let [[_ code] (re-matches #"#invite=([A-Za-z0-9_-]+)" (.-hash js/location))]
+    (when (and (seq (.-hash js/location)) (nil? code))
       (.replaceState js/history nil "" "/admin"))
-    (swap! !state assoc :token (or key (.getItem js/localStorage "creajump:admin"))))
-  (load-language! nil)
-  (render!)
-  (when (token) (refresh!)))
+    (swap! !state assoc :token (.getItem js/localStorage token-key))
+    (load-language! nil)
+    (render!)
+    (cond
+      code (load-invite! code)
+      (token) (logged-in! (token)))))
 
 (defonce started (do (main) true))

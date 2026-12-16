@@ -4,10 +4,10 @@
 //
 //   node bin/push-key.mjs
 //
-// The setup stores it as the Worker's secret VAPID_PRIVATE_KEY and in
-// .site.env. Keep a copy somewhere safe, like a password manager: the
-// followers' browsers know the site by this key, and with a new one
-// every follower has to follow again.
+// The setup pipes it straight into the Worker's secret VAPID_PRIVATE_KEY
+// and keeps it nowhere else. The followers' browsers know the site by this
+// key: with a new one every follower has to follow again, so never make a
+// new one for a running site.
 import { generateKeyPairSync } from 'node:crypto';
 
 export function pushKey() {

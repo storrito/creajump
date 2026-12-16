@@ -10,12 +10,14 @@
 // site.json (written by the setup, committed in the creator's copy):
 //   {
 //     "worker": "creajump",                  the Worker's name in the account
+//     "url": "https://example.com",          where the scripts reach the site
 //     "domains": ["example.com"],            where the site answers
 //     "media": "https://media.example.com",  the bucket's own domain, or ""
 //     "turnstileSiteKey": "0x4AAAA…"         Turnstile's public key, or ""
 //   }
-// The secrets (ADMIN_TOKEN, TURNSTILE_SECRET, VAPID_PRIVATE_KEY) are not in
-// it: they are set once with `npx wrangler secret put` and stay.
+// Nothing secret is in it. TURNSTILE_SECRET and VAPID_PRIVATE_KEY are set
+// once with `npx wrangler secret put` and stay; AGENT_KEY is set for each
+// job by the scripts (bin/agent-key.mjs).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 

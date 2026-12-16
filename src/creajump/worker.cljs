@@ -16,7 +16,8 @@
      GET  /p/<id>                       the page, opened at one piece, with its preview tags
      GET  /manifest.webmanifest         the site as a home screen app
      GET  /apple-touch-icon.png         the home screen icon on an iPhone
-     /admin/api/…                       the creator's, with ADMIN_TOKEN (`creajump.worker.admin`)
+     /admin/api/…                       the creator's team, with a passkey login (`creajump.worker.admin`)
+     /admin.webmanifest                 the admin page as an app on a home screen
 
    The site's data is one Durable Object (`creajump.worker.site`)."
   (:require [clojure.string :as str]
@@ -201,20 +202,22 @@
 
 (defn- manifest
   "The site as an app on a home screen: on an iPhone the way to get
-   notifications at all."
-  [^js env ^js url]
+   notifications at all. With `admin?`, the admin page as its own app,
+   for the creator's team."
+  [^js env ^js url admin?]
   (.then (stub/ask env "settings" {})
          (fn [{:keys [settings]}]
-           (let [title (if (str/blank? (:name settings)) (.-hostname url) (:name settings))
+           (let [title (cond-> (if (str/blank? (:name settings)) (.-hostname url) (:name settings))
+                         admin? (str " · admin"))
                  icon (some->> (png-avatar settings) (media/url env) (absolute url))]
              (http/respond 200
                            (js/JSON.stringify
-                            (clj->js {:id "/"
+                            (clj->js {:id (if admin? "/admin" "/")
                                       :name title
                                       :short_name (if (> (count title) 12) (str (subs title 0 11) "…") title)
                                       :lang (:language settings)
-                                      :start_url "/"
-                                      :scope "/"
+                                      :start_url (if admin? "/admin" "/")
+                                      :scope (if admin? "/admin" "/")
                                       :display "standalone"
                                       :background_color "#000000"
                                       :theme_color "#000000"
@@ -317,7 +320,8 @@
       (and (= "POST" method) (= "/api/visits" path)) (visits request env)
       (and (= "POST" method) (= "/api/follow" path)) (follow request env)
       (and (= "POST" method) (= "/api/unfollow" path)) (unfollow request env)
-      (and (= "GET" method) (= "/manifest.webmanifest" path)) (manifest env url)
+      (and (= "GET" method) (= "/manifest.webmanifest" path)) (manifest env url false)
+      (and (= "GET" method) (= "/admin.webmanifest" path)) (manifest env url true)
       (and (= "GET" method) (= "/apple-touch-icon.png" path)) (touch-icon request env)
       (and (= "POST" method) (= "/api/partners/notify" path)) (receive-notice request env url)
       (and (= "GET" method) (= "/.well-known/creajump.json" path)) (card env url)

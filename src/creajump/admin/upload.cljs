@@ -6,8 +6,9 @@
   (:require [clojure.string :as str]))
 
 (defn- authorized
+  "The login's token as a header; none before logging in."
   [token]
-  #js {"authorization" (str "Bearer " token)})
+  (if token #js {"authorization" (str "Bearer " token)} #js {}))
 
 (defn- json-or-throw
   [^js response]
@@ -15,7 +16,8 @@
          (fn [body]
            (if (.-ok response)
              (js->clj body :keywordize-keys true)
-             (throw (js/Error. (or (.-error body) (str "HTTP " (.-status response)))))))))
+             (throw (doto (js/Error. (or (.-error body) (str "HTTP " (.-status response))))
+                      (aset "status" (.-status response))))))))
 
 (defn api
   "A promise of the admin API's JSON answer; refusals throw with their

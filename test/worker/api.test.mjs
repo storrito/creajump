@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { admin, adminToken, json, piece, post, request } from './helpers.mjs';
 
 describe('the admin API', () => {
-  it('needs the token', async () => {
+  it('needs a login or the agent key', async () => {
     const none = await json('/admin/api/overview');
     expect(none.status).toBe(401);
-    expect(none.body.error).toMatch(/admin token/);
+    expect(none.body.error).toMatch(/passkey/);
     const wrong = await json('/admin/api/overview', { headers: { authorization: 'Bearer nope' } });
     expect(wrong.status).toBe(401);
   });

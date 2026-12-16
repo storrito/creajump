@@ -107,7 +107,8 @@ npx wrangler r2 bucket create creajump-media
 ```
 
 Write `site.json` (see `bin/deploy.mjs` for the fields) with `worker` "creajump",
-`domains` [the domain], the rest empty for now, and deploy:
+`url` "https://<domain>" (or the workers.dev address), `domains` [the domain], the rest
+empty for now, and deploy:
 
 ```sh
 npm run deploy
@@ -128,24 +129,20 @@ npx wrangler r2 bucket domain add creajump-media --domain media.<domain> --zone-
 
 Set `"media": "https://media.<domain>"` in `site.json`.
 
-## 6. The admin key
+## 6. Logins: passkeys, and no key on this computer
 
-```sh
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
+Nothing secret is stored in this copy of the site or on this computer:
 
-Set it as a secret (`npx wrangler secret put ADMIN_TOKEN --name <worker>`, paste the
-key when asked, or pipe it in), and write `.site.env`:
-
-```
-SITE_URL=https://<domain>
-ADMIN_TOKEN=<the key>
-```
-
-`.site.env` is not committed. The creator's admin link is
-`https://<domain>/admin#key=<the key>`: they open it once on their phone and on their
-computer, the page keeps the key, and they bookmark `https://<domain>/admin`. Tell
-them to keep the key private: whoever has it can change the site.
+- The creator and their team log in to `https://<domain>/admin` with **passkeys**
+  (face, fingerprint or the device's PIN). They get one through a one-time link that
+  `node bin/invite.mjs` makes (step 9). Owners invite more people on the admin page →
+  Team.
+- You, the agent, get a key for each job through the creator's Cloudflare login:
+  `bin/admin.mjs`, `bin/publish.mjs`, `bin/import.mjs` and `bin/invite.mjs` make a
+  random key with an expiry, set it as the Worker's secret `AGENT_KEY`
+  (`wrangler secret put`), use it and forget it. Each such job takes about ten seconds
+  longer while Cloudflare rolls out the Worker with the new key. Never print the key,
+  never write it to a file, never call the admin API with your own curl and a key.
 
 ## 7. Spam protection for comments (Turnstile, free)
 
@@ -173,15 +170,13 @@ Visitors follow with one tap and get a browser notification of every new video. 
 site sends them itself (Web Push), signed with its own key:
 
 ```sh
-KEY=$(node bin/push-key.mjs)
-printf '%s' "$KEY" | npx wrangler secret put VAPID_PRIVATE_KEY --name <worker>
-printf "VAPID_PRIVATE_KEY='%s'\n" "$KEY" >> .site.env
+node bin/push-key.mjs | npx wrangler secret put VAPID_PRIVATE_KEY --name <worker>
 ```
 
-Tell the creator to save the key (the line in `.site.env`) in their password manager:
-the followers' browsers know the site by it. Never make a new one for a running site:
-every follower would have to follow again. Without it, the site has no Follow button
-for notifications (bookmarking still works).
+The key goes straight to the Worker and is kept nowhere else. The followers' browsers
+know the site by it: never make a new one for a running site, and never delete the
+Worker, or every follower has to follow again. Without it, the site has no Follow
+button for notifications (bookmarking still works).
 
 On an iPhone a visitor can follow only once the site is on their home screen; the
 Follow sheet says how. A square profile picture makes a good home screen icon: the
@@ -193,15 +188,25 @@ admin page turns the uploaded picture into one.
 npm run deploy
 ```
 
-Then set the site's settings through the admin API (or let the creator do it on the
-admin page):
+Then set the site's settings (or let the creator do it on the admin page):
 
 ```sh
-source .site.env
-curl -s -X POST "$SITE_URL/admin/api/settings" -H "authorization: Bearer $ADMIN_TOKEN" \
-  -H 'content-type: application/json' \
-  -d '{"settings":{"name":"…","handle":"…","bio":"…","domain":"<domain>","language":"en"}}'
+node bin/admin.mjs POST settings '{"settings":{"name":"…","handle":"…","bio":"…","domain":"<domain>","language":"en"}}'
 ```
+
+Now the creator's own login, a passkey on their phone:
+
+```sh
+node bin/invite.mjs --name "<the creator's first name>"
+```
+
+It opens the welcome page in this computer's browser with a QR code (and prints the
+link). Tell the creator: "Scan the code with your phone's camera, open the link, tap
+Create passkey and confirm with your face or fingerprint." The link works once, for
+10 minutes; if it runs out, run the command again. Check with
+`node bin/invite.mjs --list` that they now have a passkey. If they prefer the passkey
+on this computer, the page has a button for that too, and their phone can be added
+later from the admin page.
 
 The profile picture: admin page → Settings → Picture.
 
@@ -250,11 +255,21 @@ Partners (the other side accepts on theirs).
 ## 13. Done
 
 Commit `site.json` and `public/imprint.html`, `public/privacy.html` in the creator's
-copy (never `.site.env`). Then tell the creator, short:
+copy. Then tell the creator, short:
 
-- their site address and the admin bookmark
+- their site address, and that the admin is at `https://<domain>/admin` (or "Creator
+  login" at the bottom of the site's About sheet); the page offers to go on their home
+  screen
+- that they log in with their passkey, also on a computer: the browser offers "Use a
+  phone or tablet" and they scan the code with the phone
+- how to add their team: admin page → Team → Invite someone (publishers post videos
+  and look after comments; owners can do everything)
+- if they ever lose their passkeys: ask a coding agent on any computer for "a new
+  passkey link for my creajump site", and log in to Cloudflare when it asks
 - how to publish ("tell me: publish this video")
 - that updates are "update the site"
 - what it costs them per month (the domain per year; 0 US$ on the free plan; more
   only with very large audiences)
-- to keep the notification key in their password manager
+
+Last, ask whether to log this computer out of Cloudflare (see "After a job" in
+`CLAUDE.md`).

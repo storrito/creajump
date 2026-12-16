@@ -1,30 +1,35 @@
 (ns creajump.worker.admin
-  "The creator's API under /admin/api/, for the admin page and for
-   Claude Code: `Authorization: Bearer <ADMIN_TOKEN>`.
+  "The creator's API under /admin/api/, for the admin page and for the
+   coding agent: `Authorization: Bearer <session token or AGENT_KEY>`
+   (`creajump.worker.auth`). The passkey steps are under auth/, people
+   under me/ and team/ (`creajump.worker.team`). Owners and the agent
+   may do everything, publishers only what is marked (P).
 
-     GET    overview                        settings, pieces with counts, partners, how many follow
+     GET    overview                        (P) settings, pieces with counts, partners, how many follow
      POST   settings                        {settings: {name, handle, bio, avatar, domain, language, accent, jump-after, comments-open}}
-     PUT    files?type=<mime>               a file of at most 20 MiB in one request (poster, avatar); its key
-     POST   uploads                         {type} starts a large upload: key, upload-id, part-size
-     PUT    uploads/part?key=&upload=&n=    part n (from 1) of it; its etag
-     POST   uploads/complete                {key, upload-id, parts: [{part, etag}]}
-     GET    pieces/<id>                     {id, known}: whether the site ever had it (imports skip it)
-     POST   pieces                          {video: {key, type, width, height, duration, bytes}, poster: {key}, caption, original-at, source, id, notify}
+     PUT    files?type=<mime>               (P) a file of at most 20 MiB in one request (poster, avatar); its key
+     POST   uploads                         (P) {type} starts a large upload: key, upload-id, part-size
+     PUT    uploads/part?key=&upload=&n=    (P) part n (from 1) of it; its etag
+     POST   uploads/complete                (P) {key, upload-id, parts: [{part, etag}]}
+     GET    pieces/<id>                     (P) {id, known}: whether the site ever had it (imports skip it)
+     POST   pieces                          (P) {video: {key, type, width, height, duration, bytes}, poster: {key}, caption, original-at, source, id, notify}
                                             followers hear of a new upload a minute later; not of an
                                             import, of one first posted over 2 days ago, or with notify false
-     POST   pieces/<id>                     {caption}
-     DELETE pieces/<id>                     takes the piece and its files down
-     GET    comments                        the newest comments of every status
-     POST   comments/<id>/hide|show|erase
+     POST   pieces/<id>                     (P) {caption}
+     DELETE pieces/<id>                     (P) takes the piece and its files down
+     GET    comments                        (P) the newest comments of every status
+     POST   comments/<id>/hide|show|erase   (P)
      POST   partners                        {domain} offers to partner, or accepts an offer
      POST   partners/<domain>/decline|remove"
   (:require [clojure.string :as str]
             [creajump.text :as text]
+            [creajump.worker.auth :as auth]
             [creajump.worker.http :as http]
             [creajump.worker.media :as media]
             [creajump.worker.partners :as partners]
             [creajump.worker.push :as push]
-            [creajump.worker.stub :as stub]))
+            [creajump.worker.stub :as stub]
+            [creajump.worker.team :as team]))
 
 (defn- decided
   "The Response for a command's decision."
@@ -216,14 +221,25 @@
                             (partner-action env ctx url (second segments) (get segments 2)))
       (http/fail 404 "There is no such address."))))
 
+(def ^:private publisher-may
+  "What a publisher may do besides their own passkeys: videos and
+   comments."
+  #{["GET" "overview"] ["PUT" "files"] ["POST" "uploads"] ["PUT" "uploads"] ["GET" "pieces"]
+    ["POST" "pieces"] ["DELETE" "pieces"] ["GET" "comments"] ["POST" "comments"]})
+
 (defn route
-  "The admin API, after the token is checked. Without ADMIN_TOKEN set
-   there is no admin."
+  "The admin API: the passkey steps without login, the rest for a
+   logged-in member or the agent, by role."
   [^js request ^js env ^js ctx ^js url segments]
-  (if-some [token (http/secret env "ADMIN_TOKEN")]
-    (.then (http/same? token (http/bearer request))
-           (fn [ok?]
-             (if ok?
-               (dispatch request env ctx url segments)
-               (http/fail 401 "This needs the admin token: \"Authorization: Bearer <ADMIN_TOKEN>\"."))))
-    (js/Promise.resolve (http/fail 503 "The admin is not set up: the Worker needs the secret ADMIN_TOKEN."))))
+  (if (= "auth" (first segments))
+    (auth/route request env url (vec (rest segments)))
+    (.then (auth/who request env)
+           (fn [caller]
+             (let [area (first segments)]
+               (cond
+                 (nil? caller) (http/fail 401 "Log in with your passkey first.")
+                 (contains? #{"me" "team"} area) (team/route request env url segments caller)
+                 (or (= "owner" (get-in caller [:member :role]))
+                     (contains? publisher-may [(.-method request) area]))
+                 (dispatch request env ctx url segments)
+                 :else (http/fail 403 "Only an owner of the site can do that.")))))))

@@ -1,9 +1,9 @@
 // What the tests of the Worker share: requests to the site as a visitor
-// and as the creator.
-import { SELF } from 'cloudflare:test';
+// and as the creator's coding agent (AGENT_KEY, vitest.config.mjs).
+import { SELF, env } from 'cloudflare:test';
 
 export const origin = 'https://site.test';
-export const adminToken = 'test-admin-token';
+export const adminToken = env.AGENT_KEY;
 
 export function request(path, init = {}) {
   return SELF.fetch(new Request(origin + path, init));

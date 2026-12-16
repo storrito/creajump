@@ -10,7 +10,7 @@ Each site is one Cloudflare Worker in the creator's own account.
 
 - Pages, scripts and the legal texts are static assets, served without running the
   Worker. Only `/api/*`, `/admin/api/*`, `/media/*`, `/p/*`, the card at
-  `/.well-known/creajump.json`, the manifest and the touch icon run it (`run_worker_first` in `wrangler.jsonc`).
+  `/.well-known/creajump.json`, the two manifests and the touch icon run it (`run_worker_first` in `wrangler.jsonc`).
 - A single Durable Object on SQLite holds the site's state as an event log
   ([worker-event-sourcing](https://github.com/maxweber/worker-event-sourcing)) plus a
   few side tables: visitors' names and comment texts (so erasing them really erases
@@ -23,6 +23,34 @@ Each site is one Cloudflare Worker in the creator's own account.
 - Followers get Web Push notifications sent by the site itself: RFC 8291 encryption
   and RFC 8292 (VAPID) signatures with WebCrypto, no push provider. A Durable Object
   alarm sends them in batches of 40 a minute after a video is published.
+
+## Logins
+
+The creator and their team log in to `/admin` with passkeys (WebAuthn). There is no
+password, no login service and no key on anyone's computer.
+
+- **Members** have a name and a role: an owner can do everything, a publisher posts
+  videos and looks after comments. Members, their passkeys, the logged-in devices
+  (sessions), open invites and passkey requests under way are side tables of the
+  Durable Object, not events: they come and go with people and devices
+  (`worker/logins.cljs`).
+- **A passkey is made with an invite**, a one-time link `/admin#invite=<code>`. The
+  code stays after the `#`, so it never reaches a server log; the site keeps only its
+  SHA-256. An owner's invite lasts a day, the agent's ten minutes by default. On a
+  computer the welcome page shows a QR code, so the passkey lands on the phone.
+- **The Worker checks passkeys itself** with WebCrypto (`worker/passkey.cljs`,
+  `worker/cbor.cljs`): no attestation is asked for, so making a passkey needs no
+  certificates; the public key (ES256, EdDSA or RS256) is read from the authenticator
+  data and kept as JWK. Logging in checks the signature over the authenticator data
+  and the hash of the client data, the origin, the relying party (the host name) and
+  that the person was verified (face, fingerprint or PIN). A passkey is bound to its
+  host name: after a move to another domain each member makes a new one.
+- **A login lasts 30 days after its last use.** The browser keeps a random token; the
+  site keeps its SHA-256. Removing a member or a passkey ends its logins at once.
+- **The coding agent** gets a key per job: a random key with its expiry
+  (`<ms>.<random>`, at most a day), set as the Worker's secret `AGENT_KEY` through the
+  creator's Cloudflare login (`bin/agent-key.mjs`). It acts as an owner. Recovery is
+  the same path: whoever can log in to the Cloudflare account can make a new invite.
 
 ## The jump network
 
@@ -104,7 +132,7 @@ npm install
 npm test           # the domain, under Node
 npm run test:bin   # the publish and import scripts
 npm run check      # build, then the Worker's API inside workerd
-npm run dev        # http://127.0.0.1:8787
+npm run dev        # http://localhost:8787
 ```
 
 CI runs the same four commands on every push to `main` and on pull requests.
@@ -118,5 +146,8 @@ CI runs the same four commands on every push to `main` and on pull requests.
   (iOS 16.4 or later). The Follow sheet says how.
 - Push notifications have been tested end to end in Chrome on the desktop. Firefox,
   Safari and phones are untested so far.
+- Passkey logins are tested with software passkeys (the Worker's tests) and Chrome's
+  virtual authenticator. Real phones, Windows Hello and password managers are
+  untested so far.
 - The videos and captions are in whatever language the creator posts them in. Only the
   page around them is translated.

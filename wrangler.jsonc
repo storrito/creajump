@@ -25,6 +25,7 @@
       "/p/*",
       "/.well-known/creajump.json",
       "/manifest.webmanifest",
+      "/admin.webmanifest",
       "/apple-touch-icon.png"
     ]
   },
@@ -51,7 +52,10 @@
     "TURNSTILE_SITE_KEY": ""
   }
   // Secrets, set with `wrangler secret put`:
-  //   ADMIN_TOKEN       the creator's key to /admin and the admin API
+  //   AGENT_KEY         set by the scripts for one job, through the
+  //                     creator's Cloudflare login (bin/agent-key.mjs):
+  //                     "<expiry ms>.<random>", valid until its expiry.
+  //                     The team logs in with passkeys, not with a key.
   //   TURNSTILE_SECRET  Turnstile's secret key
   //   VAPID_PRIVATE_KEY the key that signs notifications to followers,
   //                     from `node bin/push-key.mjs`; without it, no following

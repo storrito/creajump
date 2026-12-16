@@ -32,3 +32,18 @@ textarea, input:not([type=checkbox]), select { width: 100%; padding: 8px 10px; b
 .setup h3 { margin: 0 0 6px; font-size: 15px; }
 .setup p { margin: 4px 0; font-size: 14px; }
 .login { padding-top: 15vh; text-align: center; }
+.login p { max-width: 460px; margin-left: auto; margin-right: auto; }
+.login .primary { font-size: 17px; padding: 14px 22px; margin: 8px 0 12px; }
+.welcome h1 { font-size: 28px; }
+.qr { width: 220px; margin: 12px auto; background: #fff; border-radius: 12px; padding: 8px; }
+.created .qr { margin: 12px 0; width: 180px; }
+.qr svg { display: block; width: 100%; height: auto; }
+.offer { background: #fff8e0; border: 1px solid #ecd27a; border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+.offer p { margin: 0 0 8px; }
+.box { background: #fff; border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+.box h3 { margin: 0 0 8px; font-size: 15px; }
+.keys li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eee; }
+.keys li:last-child { border-bottom: 0; }
+.keys select.small { width: auto; }
+.created { margin-top: 12px; display: grid; gap: 8px; }
+.created p { margin: 0; }

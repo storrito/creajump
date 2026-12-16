@@ -15,14 +15,15 @@
 // link per posted video, not the file: each is downloaded, and when the
 // link no longer works yt-dlp (if on the PATH) tries the video's page.
 //
-// The site and its key come from .site.env or the environment, like
-// bin/publish.mjs.
+// The site comes from site.json, the key for the job from the creator's
+// Cloudflare login, like bin/publish.mjs.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
-import { publish, siteConfig } from './publish.mjs';
+import { agentConfig } from './agent-key.mjs';
+import { publish } from './publish.mjs';
 
 const videoFile = /\.(mp4|mov|m4v|webm)$/i;
 
@@ -168,7 +169,8 @@ async function main() {
     for (const v of videos) console.log(`${v.originalAt}  ${(v.path || v.link).slice(-60)}  ${v.caption.slice(0, 50).replace(/\n/g, ' ')}`);
     return;
   }
-  const config = siteConfig();
+  // long enough for a large archive; the key ends by itself after it
+  const config = await agentConfig({ hours: 12 });
   let added = 0, skipped = 0;
   const failed = [];
   for (const [i, video] of videos.entries()) {

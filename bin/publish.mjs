@@ -7,31 +7,18 @@
 //   node bin/publish.mjs <video> [<video> …] [--caption "…"] [--original-at 2024-05-01T10:00:00Z]
 //                        [--source import:instagram] [--keep] [--quiet]
 //
-// The site and its key come from .site.env (written by the setup) or the
-// environment: SITE_URL=https://example.com and ADMIN_TOKEN=….
+// The site comes from site.json, the key for the job from the creator's
+// Cloudflare login (bin/agent-key.mjs): nothing secret is stored here.
 // --keep uploads the file as it is (only when it is an H.264 MP4 already).
 // Followers get a notification of a new video a minute later; --quiet
 // publishes without one (an import or an --original-at more than two
 // days ago never notifies).
 // Needs ffmpeg and ffprobe on the PATH.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, statSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-
-export function siteConfig() {
-  const env = { ...process.env };
-  if (existsSync('.site.env')) {
-    for (const line of readFileSync('.site.env', 'utf8').split('\n')) {
-      const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*)\s*$/);
-      if (m && !env[m[1]]) env[m[1]] = m[2].replace(/^["']|["']$/g, '');
-    }
-  }
-  if (!env.SITE_URL || !env.ADMIN_TOKEN) {
-    throw new Error('SITE_URL and ADMIN_TOKEN are needed, in .site.env or the environment.');
-  }
-  return { site: env.SITE_URL.replace(/\/$/, ''), token: env.ADMIN_TOKEN };
-}
+import { agentConfig } from './agent-key.mjs';
 
 async function api({ site, token }, method, path, body, type) {
   const response = await fetch(`${site}/admin/api/${path}`, {
@@ -136,7 +123,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.error('Usage: node bin/publish.mjs <video> [<video> …] [--caption "…"] [--original-at <ISO time>] [--keep] [--quiet]');
     process.exit(2);
   }
-  const config = siteConfig();
+  const config = await agentConfig({ hours: 1 });
   for (const file of files) {
     statSync(file);
     const answer = await publish(config, file, options);

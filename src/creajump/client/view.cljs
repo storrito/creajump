@@ -122,10 +122,13 @@
 
 (defn- legal-links
   "The legal notice and privacy policy, near every form that takes
-   personal data, and at the end of the feed."
-  []
-  [:p.legal [:a {:href "/imprint"} [i18n/k :imprint]] " · "
-   [:a {:href "/privacy"} [i18n/k :privacy]]])
+   personal data, and at the end of the feed. In the About sheet also
+   the way to the admin, for the creator and their team."
+  ([] (legal-links false))
+  ([login?]
+   [:p.legal [:a {:href "/imprint"} [i18n/k :imprint]] " · "
+    [:a {:href "/privacy"} [i18n/k :privacy]]
+    (when login? (list " · " [:a {:href "/admin" :rel "nofollow"} [i18n/k :creator-login]]))]))
 
 (defn- end-card
   "After the last video: where the visitor goes next (the jump happens
@@ -246,7 +249,7 @@
    (follow-part state)
    (when notice [:p.notice (notice-text notice)])
    (keep-part state)
-   (legal-links)])
+   (legal-links true)])
 
 (defn- sheet
   [{:keys [sheet dictionary] :as state}]

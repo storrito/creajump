@@ -11,6 +11,8 @@
                 how far they got.
      counters   likes, views and the visitors each partner sent: counts
                 that change with every visit and decide nothing.
+     members, passkeys, sessions, invites, challenges
+                who may use the admin (`creajump.worker.logins`).
 
    Only the Worker reaches it (`creajump.worker`). Every method takes
    and answers transit JSON text. Nothing here awaits but the alarm,
@@ -20,6 +22,7 @@
             [clojure.string :as str]
             [cljf.x :refer [defclass]]
             [creajump.site :as site]
+            [creajump.worker.logins :as logins]
             [creajump.worker.media :as media]
             [creajump.worker.push :as push]
             [worker-event-sourcing.store :as store]))
@@ -288,10 +291,12 @@
    "settings" settings
    "partners" partners})
 
+(def ^:private all-calls (merge calls logins/calls))
+
 (defn call
   "The method `name` with its argument, both as transit text."
   [^js ctx name text]
-  (if-some [f (get calls name)]
+  (if-some [f (get all-calls name)]
     (store/encode (f ctx (store/decode text)))
     (throw (ex-info (str "No such method: " name) {:name name}))))
 
@@ -300,7 +305,7 @@
   (constructor [this ctx env]
     (super ctx env)
     (store/schema! (.-storage ctx) site/domain)
-    (doseq [statement side-tables]
+    (doseq [statement (concat side-tables logins/tables)]
       (store/exec! (.-sql (.-storage ctx)) statement)))
   Object
   (execute [this text]

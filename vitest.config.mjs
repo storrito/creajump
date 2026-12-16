@@ -11,7 +11,8 @@ export default defineConfig({
       remoteBindings: false,
       miniflare: {
         bindings: {
-          ADMIN_TOKEN: 'test-admin-token',
+          // the agent's key for the tests, valid for the next hour
+          AGENT_KEY: `${Date.now() + 3600000}.test-agent-key-0123456789`,
           MODERATION: 'off',
           TURNSTILE_SECRET: '',
           // a key made for the tests only
