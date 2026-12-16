@@ -22,7 +22,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
-import { agentConfig } from './agent-key.mjs';
+import { agentConfig, agentFetch } from './agent-key.mjs';
 import { publish } from './publish.mjs';
 
 const videoFile = /\.(mp4|mov|m4v|webm)$/i;
@@ -132,9 +132,7 @@ async function download(video, dir) {
 }
 
 async function known(config, id) {
-  const response = await fetch(`${config.site}/admin/api/pieces/${id}`, {
-    headers: { authorization: `Bearer ${config.token}` },
-  });
+  const response = await agentFetch(config, `pieces/${id}`);
   if (!response.ok) throw new Error(`Checking ${id}: ${response.status}`);
   return (await response.json()).known;
 }

@@ -18,12 +18,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { agentConfig } from './agent-key.mjs';
+import { agentConfig, agentFetch } from './agent-key.mjs';
 
-async function api({ site, token }, method, path, body, type) {
-  const response = await fetch(`${site}/admin/api/${path}`, {
+async function api(config, method, path, body, type) {
+  const response = await agentFetch(config, path, {
     method,
-    headers: { authorization: `Bearer ${token}`, ...(type ? { 'content-type': type } : {}) },
+    headers: type ? { 'content-type': type } : {},
     body,
   });
   const text = await response.text();

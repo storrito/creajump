@@ -15,7 +15,7 @@
 // The link works once.
 import { execFile } from 'node:child_process';
 import { renderUnicodeCompact } from 'uqr';
-import { agentConfig } from './agent-key.mjs';
+import { agentConfig, agentFetch } from './agent-key.mjs';
 
 function args(argv) {
   const o = { role: 'owner', minutes: 10, open: true };
@@ -32,10 +32,10 @@ function args(argv) {
   return o;
 }
 
-async function call({ site, token }, method, path, body) {
-  const response = await fetch(`${site}/admin/api/${path}`, {
+async function call(config, method, path, body) {
+  const response = await agentFetch(config, path, {
     method,
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json' },
     body: body && JSON.stringify(body),
   });
   const answer = await response.json();
@@ -58,6 +58,7 @@ if (!o.list && !o.name && !o.member) {
 const config = await agentConfig();
 if (o.list) {
   const { members, invites } = await call(config, 'GET', 'team');
+  if (!members.length) console.log('No members yet: make the first with --name.');
   for (const m of members) console.log(`${m.id}  ${m.name} (${m.role})  passkeys: ${m.passkeys.map((p) => p.label).join(', ') || 'none'}`);
   for (const i of invites) console.log(`open invite: ${i.name} (${i.role}) until ${new Date(i.expires).toLocaleString()}`);
 } else {

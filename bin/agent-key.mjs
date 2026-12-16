@@ -7,7 +7,10 @@
 // site refuses it after its expiry (at most a day).
 //
 // Setting a secret makes Cloudflare roll out the Worker again: about ten
-// seconds before the key works.
+// seconds before the key works, and for a few seconds more some places
+// still run the version before, which refuses it. So the key counts as set
+// after several answers in a row, and `agentFetch` asks again when a
+// request is refused in the key's first 90 seconds.
 //
 // The site and the Worker come from site.json (written by the setup):
 // "url", else the first of "domains"; "worker". SITE_URL in the
@@ -32,22 +35,40 @@ export function newAgentKey(ms, now = Date.now()) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// A promise of { site, token }: the key set on the Worker and working.
+const settleMs = 90 * 1000;
+
+// fetch() of the admin API with the job's key: a refusal while the Worker
+// is still rolling out is asked again.
+export async function agentFetch(config, path, init = {}) {
+  for (;;) {
+    const response = await fetch(`${config.site}/admin/api/${path}`, {
+      ...init,
+      headers: { ...(init.headers || {}), authorization: `Bearer ${config.token}` },
+    });
+    if (response.status !== 401 || Date.now() - (config.since || 0) > settleMs) return response;
+    await sleep(2000);
+  }
+}
+
+// A promise of { site, token, since }: the key set on the Worker and working.
 export async function agentConfig({ hours = 1 } = {}) {
   const site = siteJson();
   const url = siteUrl(site);
-  if (process.env.AGENT_KEY) return { site: url, token: process.env.AGENT_KEY };
+  if (process.env.AGENT_KEY) return { site: url, token: process.env.AGENT_KEY, since: 0 };
   const key = newAgentKey(Math.min(hours, 23.5) * 3600 * 1000);
   const worker = site.worker || 'creajump';
   console.error(`Setting a key for this job on the Worker "${worker}" (through your Cloudflare login)…`);
   execFileSync('npx', ['wrangler', 'secret', 'put', 'AGENT_KEY', '--name', worker],
     { input: key, stdio: ['pipe', 'ignore', 'inherit'] });
-  for (let i = 0; i < 45; i++) {
+  const since = Date.now();
+  let inARow = 0;
+  for (let i = 0; i < 60 && inARow < 3; i++) {
     try {
       const response = await fetch(`${url}/admin/api/me`, { headers: { authorization: `Bearer ${key}` } });
-      if (response.ok) return { site: url, token: key };
-    } catch { /* the new version is on its way */ }
-    await sleep(2000);
+      inARow = response.ok ? inARow + 1 : 0;
+    } catch { inARow = 0; /* the new version is on its way */ }
+    if (inARow < 3) await sleep(inARow ? 1000 : 2000);
   }
+  if (inARow >= 3) return { site: url, token: key, since };
   throw new Error(`${url} did not take the new key within 90 seconds. Is this the right Cloudflare account (npx wrangler whoami) and Worker ("worker" in site.json)?`);
 }

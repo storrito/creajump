@@ -8,17 +8,16 @@
 //   node bin/admin.mjs POST partners '{"domain":"jay.example"}'
 //
 // The calls are listed in src/creajump/worker/admin.cljs and team.cljs.
-import { agentConfig } from './agent-key.mjs';
+import { agentConfig, agentFetch } from './agent-key.mjs';
 
 const [method, path, body] = process.argv.slice(2);
 if (!method || !path) {
   console.error('Usage: node bin/admin.mjs GET|POST|DELETE <path> [<JSON body>]');
   process.exit(2);
 }
-const { site, token } = await agentConfig();
-const response = await fetch(`${site}/admin/api/${path}`, {
+const response = await agentFetch(await agentConfig(), path, {
   method: method.toUpperCase(),
-  headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+  headers: { 'content-type': 'application/json' },
   body,
 });
 const text = await response.text();
